@@ -608,7 +608,21 @@ function mainFinishIdx(models, place){
   }
   return last;
 }
+// The standard first year at Sabancı: a fall admit's first two terms hold exactly these (whichever of them the
+// programs require and the student hasn't passed; code variants like CIP 101N count).
+const FIRST_YEAR = [['CIP 101', 'MATH 101', 'IF 100', 'HIST 191', 'NS 101', 'TLL 101', 'SPS 101'], ['MATH 102', 'HIST 192', 'NS 102', 'SPS 102', 'TLL 102', 'AL 102']];
+function firstYear(models, terms, fixed){
+  const regs = terms.filter(t => t.regular); const out = {};
+  if(regs.length < 2 || regs[0].season !== 'F' || planStart() > regs[0].idx) return out;
+  const need = new Set(); models.forEach(m => m.required.forEach(c => need.add(c)));
+  const taken = new Set(Object.values(fixed));
+  FIRST_YEAR.forEach((list, k) => { const t = regs[k]; if(taken.has(t.idx)) return;
+    list.forEach(base => { const c = [...need].find(x => x === base || (x.startsWith(base) && /^[A-Z]+$/.test(x.slice(base.length))));
+      if(c && !DONE.has(c) && !(c in fixed)) out[c] = t.idx; }); });
+  return out;
+}
 function buildPlan(models, terms, maxCr, fixed = {}){
+  fixed = {...fixed, ...firstYear(models, terms, fixed)};
   const lockedIdx = new Set(Object.values(fixed));
   const chosen = new Set([...DONE, ...Object.keys(fixed)]);
   models.forEach(m => m.required.forEach(c => chosen.add(c)));
