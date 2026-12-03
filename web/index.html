@@ -666,18 +666,20 @@ function buildPlan(models, terms, maxCr, fixed = {}){
   for(const t of terms){
     if(lockedIdx.has(t.idx)){ Object.entries(fixed).forEach(([c,i]) => { if(i === t.idx){ place[c] = i; done.add(c); } }); continue; }
     if(t.idx < planStart()) continue;
-    const cap = t.regular ? maxCr : Math.min(maxCr, 7);
+    const cap = t.regular ? (Object.values(FY).includes(t.idx) ? Math.max(maxCr, S.maxCr) : maxCr) : Math.min(maxCr, 7);   // first-year terms fill up to the student's limit, not the balancing cap
     let used = 0; const now = [];
     const regIndex = terms.slice(0, t.idx+1).filter(x=>x.regular).length - 1;
     const nowSet = new Set();
     let crDone = 0; done.forEach(x => { crDone += creditOf(x); });
+    const fyTerm = Object.values(FY).includes(t.idx);
     Object.entries(FY).forEach(([c,i]) => { if(i === t.idx && left.has(c)){ now.push(c); nowSet.add(c); used += creditOf(c); } });
     const cand = [...left].filter(c => {
       if(nowSet.has(c) || c in FY) return false;
       if(((D.courses[c]||{}).minCr || 0) > crDone) return false;
       if(!t.regular && c.startsWith('#')) return false;
       if(!t.regular && !S.summer){ const ss = seasonsOf(c); if(!ss || ss.size !== 1 || !ss.has('U')) return false; }
-      if(regIndex < earliest(c) && t.regular) return false;
+      // first-year terms: once the default courses are in, any 100/200-level course whose prerequisites are met may fill the room
+      if(regIndex < earliest(c) && t.regular && !(fyTerm && !c.startsWith('#') && levelOf(c) <= 2 && regIndex >= minYear(c) - 1)) return false;
       if(!t.regular && regIndex < earliest(c) - 1) return false;
       const s = c.startsWith('#') ? null : seasonsOf(c);
       if(s && !s.has(t.season)) return false;
@@ -687,6 +689,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
       // a course at (or past) its latest start goes first, whichever program it belongs to
       const ua = LS.get(a) <= t.idx, ub = LS.get(b) <= t.idx;
       return (ub - ua) || (ua && ub ? LS.get(a) - LS.get(b) : 0) || (mainFirst(a)-mainFirst(b)) || (H.get(b)-H.get(a)) || (FAV.has(b)-FAV.has(a)) || (a.startsWith('#')-b.startsWith('#')) || levelOf(a)-levelOf(b) || a.localeCompare(b); });
+    if(fyTerm) cand.sort((a,b) => creditOf(b) - creditOf(a));   // fill the room left by the first-year set with full courses first
     for(const c of cand){
       const cr = creditOf(c); if(used + cr > cap && used > 0) continue;
       if((D.courses[c]||{}).conc && !evalExpr(preOf(c), x => done.has(x) || nowSet.has(x) || !chosen.has(x) && !D.courses[x])) continue;
