@@ -35,7 +35,7 @@ function loadEngine(){
     setData(d){ D = d; }, setState(o){ S = Object.assign({progA:'BSCS', termA:null, second:'none', progB:'BSEE', maxCr:19, summer:false, intl:false, curN:null, gradN:null}, o); },
     setDone(a){ DONE = new Set(a || []); }, setFav(a){ FAV = new Set(a || []); }, setModels(m){ CUR_MODELS = m; },
     currentModels, termsFor, termSeq, balancedPlan, evalProgram, validate, courseInfo, preOf, exprText, codesIn, seasonsOf,
-    creditOf, curIdx, planStart, programModel, isMainCourse, nearestDegree, countsIn, termLabel, isInternship
+    creditOf, curIdx, planStart, programModel, isMainCourse, mainFinishIdx, nearestDegree, countsIn, termLabel, isInternship
   };`;
   const sandbox = { console: { log(){}, warn(){}, error(){} }, localStorage: undefined, document: undefined, window: {}, setTimeout, clearTimeout, TextDecoder };
   vm.createContext(sandbox);
@@ -123,7 +123,7 @@ function planReport(S, models, terms, place, opts = {}){
   const reqs = requirementRows(models, Object.keys(place));
   reqs.forEach(p => p.requirements.forEach(r => { if(!r.met) issues.push(`${p.program}: ${r.name} ${r.have}/${r.need} ${r.unit}`); }));
   let mainInfo;
-  if(models.length > 1 && models[1].kind === 'dm'){ const mb = S.mainBy || 8; let mi = -1; entries.forEach(([c, i]) => { if(i >= 0 && E.isMainCourse(models, c)) mi = Math.max(mi, i); });
+  if(models.length > 1 && models[1].kind === 'dm'){ const mb = S.mainBy || 8; const mi = E.mainFinishIdx(models, place);
     const n = terms.slice(0, mi + 1).filter(t => t.regular).length;
     mainInfo = {program: models[0].name, finishes: mi >= 0 ? `${terms[mi].label} (term ${n})` : null, target_terms: mb};
     if(n > mb) issues.push(`${models[0].name} finishes in term ${n}, after the ${mb}-term target (finish_main_by). Raise max_su_per_term or allow summer_terms.`); }

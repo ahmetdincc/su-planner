@@ -166,7 +166,7 @@ svg.arrows path.bad{stroke:var(--warn);stroke-opacity:.9;stroke-dasharray:4 3}
 .course .star{position:absolute;right:4px;top:3px;border:0;background:transparent;cursor:pointer;padding:3px;line-height:0;color:currentColor;opacity:.45}
 .course .star svg{width:14px;height:14px}
 .course .star.on{opacity:1;color:var(--accent)}
-.course .tags{position:absolute;right:26px;top:6px;display:flex;gap:3px}
+.course .tags{position:absolute;right:40px;bottom:5px;display:flex;gap:3px}
 .course .tags i{font-style:normal;font-size:.58rem;font-weight:700;font-family:var(--f-mono);padding:0 4px;border-radius:4px;background:var(--surface);color:var(--fg);opacity:.85}
 .course .wdot{position:absolute;left:-4px;top:-4px;width:12px;height:12px;border-radius:50%;background:var(--warn);border:2px solid var(--surface)}
 .cat-req{--cbg:var(--c-req);--cink:var(--c-req-ink)}
@@ -578,6 +578,18 @@ function isMainCourse(models, c){
 // Main-major finish target (regular terms) when a second program is taken; 8 by default.
 const mainByN = models => models.length > 1 && models[1].kind === 'dm' ? (S.mainBy || 8) : null;
 function mainLastIdx(models, place){ let last = -1; Object.entries(place).forEach(([c,i]) => { if(i >= 0 && isMainCourse(models, c)) last = Math.max(last, i); }); return last; }
+// The main major is finished in the first term where every one of its requirement rows is met
+// (later courses that also count for it are surplus). Falls back to the last main-major course.
+function mainFinishIdx(models, place){
+  const e = Object.entries(place), last = mainLastIdx(models, place);
+  const idxs = [...new Set(e.map(([,i]) => i).filter(i => i >= 0))].sort((a,b) => a-b);
+  for(const t of idxs){
+    if(t > last) break;
+    const codes = e.filter(([,i]) => i === -2 || (i >= 0 && i <= t)).map(([c]) => c);
+    if(evalProgram(models[0], codes, models).every(r => r.ok)) return t;
+  }
+  return last;
+}
 function buildPlan(models, terms, maxCr, fixed = {}){
   const lockedIdx = new Set(Object.values(fixed));
   const chosen = new Set([...DONE, ...Object.keys(fixed)]);
@@ -703,7 +715,7 @@ function balancedPlan(models, terms, fixed){
   let best = base, bestS = spread(base);
   for(let cap = Math.floor(load / Math.max(1, regs)); cap < S.maxCr; cap++){
     const p = buildPlan(models, terms, cap, fixed);
-    if(unplaced(p) || lastOf(p) > last || (mainByN(models) && mainLastIdx(models, p) > mainLastIdx(models, base))) continue;
+    if(unplaced(p) || lastOf(p) > last || (mainByN(models) && mainFinishIdx(models, p) > mainFinishIdx(models, base))) continue;
     const sp = spread(p); if(sp < bestS){ best = p; bestS = sp; }
   }
   return best;
@@ -1035,7 +1047,7 @@ function feasibilityHTML(models, terms){
   const unplaced = entries.filter(([,i]) => i === -1).map(([c]) => c.startsWith('#') ? courseInfo(c, models).code : c);
   if(unplaced.length) issues.push(`${unplaced.length} course${unplaced.length>1?'s do':' does'} not fit before ${last.label}: ${unplaced.slice(0,6).join(', ')}${unplaced.length>6?'…':''}`);
   const mb = mainByN(models);
-  if(mb){ const mi = mainLastIdx(models, PLAN.place); const n = terms.slice(0, mi+1).filter(t => t.regular).length;
+  if(mb){ const mi = mainFinishIdx(models, PLAN.place); const n = terms.slice(0, mi+1).filter(t => t.regular).length;
     if(mi >= 0 && n > mb) issues.push(`${models[0].name} finishes in term ${n} (${terms[mi].label}), after the ${mb}-term target. Raise Max SU / term or allow summer terms.`); }
   const over = terms.filter(t => { const cr = entries.filter(([,i]) => i === t.idx).reduce((a,[c]) => a + creditOf(c), 0); return cr > (t.regular ? S.maxCr : 7); });
   if(over.length) issues.push(`Over the ${S.maxCr} SU limit in ${over.map(t=>t.label).join(', ')}`);
