@@ -627,6 +627,22 @@ function buildPlan(models, terms, maxCr, fixed = {}){
   const phMin = id => ({free:2, hum:1, core:3})[phKind(id)] ?? 4;
   const minYear = c => { const m = ((D.courses[c]||{}).d || '').match(/after (?:the )?(\d)(?:st|nd|rd|th) year/i); return m ? +m[1] * 2 : 0; };
   const earliest = c => c.startsWith('#') ? (/:L\d+$/.test(c) ? 5 : phMin(c)) : Math.max(0, (levelOf(c)-1)*2 - 1, minYear(c) - 1);
+  // Latest start: the last term a course can still go in so that it, and every course that needs it,
+  // fits before its deadline (main major: the "done by" term; everything else: the last term).
+  const regs = terms.filter(t => t.regular);
+  const mbN = mainByN(models);
+  const lastReg = regs.length ? regs[regs.length-1].idx : 0;
+  const mainDue = mbN && regs[Math.min(mbN, regs.length) - 1] ? regs[Math.min(mbN, regs.length) - 1].idx : lastReg;
+  const LS = new Map();
+  const latest = (c, seen = new Set()) => {
+    if(LS.has(c)) return LS.get(c); if(seen.has(c)) return lastReg; seen.add(c);
+    let lim = mainFirst(c) === 0 ? mainDue : lastReg;
+    deps.get(c).forEach(d => { if(!DONE.has(d)) lim = Math.min(lim, latest(d, seen) - 1); });
+    const s = c.startsWith('#') ? null : seasonsOf(c);
+    const fit = regs.filter(t => t.idx <= lim && (!s || s.has(t.season)));
+    const v = fit.length ? fit[fit.length-1].idx : -1; LS.set(c, v); return v;
+  };
+  all.forEach(c => latest(c));
   const place = {}; const done = new Set(DONE); let left = new Set(all.filter(c => !DONE.has(c) && !(c in fixed)));
   DONE.forEach(c => place[c] = -2);
   for(const t of terms){
@@ -647,7 +663,10 @@ function buildPlan(models, terms, maxCr, fixed = {}){
       if(s && !s.has(t.season)) return false;
       if(!s && !t.regular) return false;
       return evalExpr(preOf(c), x => done.has(x) || !chosen.has(x) && !D.courses[x]) || !!(D.courses[c]||{}).conc;
-    }).sort((a,b) => (mainFirst(a)-mainFirst(b)) || (H.get(b)-H.get(a)) || (FAV.has(b)-FAV.has(a)) || (a.startsWith('#')-b.startsWith('#')) || levelOf(a)-levelOf(b) || a.localeCompare(b));
+    }).sort((a,b) => {
+      // a course at (or past) its latest start goes first, whichever program it belongs to
+      const ua = LS.get(a) <= t.idx, ub = LS.get(b) <= t.idx;
+      return (ub - ua) || (ua && ub ? LS.get(a) - LS.get(b) : 0) || (mainFirst(a)-mainFirst(b)) || (H.get(b)-H.get(a)) || (FAV.has(b)-FAV.has(a)) || (a.startsWith('#')-b.startsWith('#')) || levelOf(a)-levelOf(b) || a.localeCompare(b); });
     for(const c of cand){
       const cr = creditOf(c); if(used + cr > cap && used > 0) continue;
       if((D.courses[c]||{}).conc && !evalExpr(preOf(c), x => done.has(x) || nowSet.has(x) || !chosen.has(x) && !D.courses[x])) continue;
