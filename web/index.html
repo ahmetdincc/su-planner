@@ -700,6 +700,60 @@ function buildPlan(models, terms, maxCr, fixed = {}){
     if(!left.size && ![...lockedIdx].some(i => i > t.idx)) break;
   }
   Object.entries(fixed).forEach(([c,i]) => { if(place[c] == null) place[c] = i; });
+  // Repair: the greedy pass leaves odd gaps (a 16 SU term cannot take another 3 SU course under an 18 SU limit).
+  // For every course still left, try a term with room; otherwise move one course out of a term to another term
+  // that has room for it, so the left course fits. Both moves keep prerequisites, seasons and dependents valid.
+  // Only on the full-limit pass: balancedPlan's lower-cap trials keep their old behaviour, so plans that already work don't change.
+  if(left.size && maxCr >= S.maxCr){
+    const regTerms = terms.filter(t => t.regular && !lockedIdx.has(t.idx) && t.idx >= planStart());
+    const regNo = t => terms.slice(0, t.idx+1).filter(x => x.regular).length - 1;
+    const capOf = t => t.regular ? S.maxCr : 7;
+    const loadOf = i => Object.entries(place).reduce((a,[c,j]) => a + (j === i ? creditOf(c) : 0), 0);
+    const okAt = (c, t) => {
+      if(regNo(t) < earliest(c)) return false;
+      const s = c.startsWith('#') ? null : seasonsOf(c); if(s && !s.has(t.season)) return false;
+      const conc = !!(D.courses[c]||{}).conc;
+      if(!evalExpr(preOf(c), x => DONE.has(x) || place[x] === -2 || (place[x] != null && place[x] >= 0 && (conc ? place[x] <= t.idx : place[x] < t.idx)) || !chosen.has(x) && !D.courses[x])) return false;
+      if(deps.get(c).some(d => place[d] != null && place[d] >= 0 && place[d] <= t.idx)) return false;
+      const minCr = (D.courses[c]||{}).minCr || 0;
+      if(minCr && Object.entries(place).reduce((a,[x,i]) => a + (x !== c && (i === -2 || i >= 0 && i < t.idx) ? creditOf(x) : 0), 0) < minCr) return false;
+      return true;
+    };
+    const movable = x => !(x in fixed) && !(x in FY) && !DONE.has(x);
+    [...left].sort((a,b) => creditOf(b) - creditOf(a)).forEach(c => {
+      const cr = creditOf(c);
+      let t = regTerms.find(t => okAt(c, t) && loadOf(t.idx) + cr <= capOf(t));
+      if(t){ place[c] = t.idx; left.delete(c); return; }
+      for(const t of regTerms){
+        if(!okAt(c, t)) continue;
+        const room = capOf(t) - loadOf(t.idx);
+        const out = Object.entries(place).filter(([x,i]) => i === t.idx && movable(x) && room + creditOf(x) >= cr).map(([x]) => x)
+          .sort((a,b) => creditOf(a) - creditOf(b));
+        for(const x of out){
+          const was = place[x]; delete place[x];
+          const u = [...regTerms].sort((a,b) => Math.abs(a.idx - t.idx) - Math.abs(b.idx - t.idx)).find(u => u.idx !== t.idx && okAt(x, u) && loadOf(u.idx) + creditOf(x) <= capOf(u));
+          if(u){ place[x] = u.idx; if(okAt(c, t)){ place[c] = t.idx; left.delete(c); return; } }
+          place[x] = was;
+        }
+      }
+      // exchange: x in t trades places with a smaller y in u, freeing the difference in t
+      for(const t of regTerms){
+        if(!okAt(c, t)) continue;
+        const need = cr - (capOf(t) - loadOf(t.idx));
+        const xs = Object.entries(place).filter(([x,i]) => i === t.idx && movable(x)).map(([x]) => x);
+        const near = [...regTerms].sort((a,b) => Math.abs(a.idx - t.idx) - Math.abs(b.idx - t.idx));
+        for(const x of xs.sort((a,b) => b.startsWith('#') - a.startsWith('#'))) for(const u of near){   // move slots before real courses, to the nearest term
+          if(u.idx === t.idx) continue;
+          const ys = Object.entries(place).filter(([y,i]) => i === u.idx && movable(y) && creditOf(x) - creditOf(y) >= need && capOf(u) - loadOf(u.idx) >= creditOf(x) - creditOf(y)).map(([y]) => y);
+          for(const y of ys){
+            place[x] = u.idx; place[y] = t.idx;
+            if(okAt(x, u) && okAt(y, t) && okAt(c, t)){ place[c] = t.idx; left.delete(c); return; }
+            place[x] = t.idx; place[y] = u.idx;
+          }
+        }
+      }
+    });
+  }
   // anything left goes in a final overflow term
   left.forEach(c => place[c] = -1);
   return place;
