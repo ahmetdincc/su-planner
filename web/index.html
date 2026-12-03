@@ -21,15 +21,15 @@
   --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#1b1a24; --surface:#252331; --surface-2:#2d2b3b; --line:#3a3750; --fg:#ece9f7; --muted:#a39fbb; --accent:#b4a8ff; --accent-soft:#38335a;
+  --bg:#18191d; --surface:#222328; --surface-2:#2b2c33; --line:#3a3c45; --fg:#eceef2; --muted:#a2a5b0; --accent:#b4a8ff; --accent-soft:#38335a;
   --c-req:#2a3d52; --c-req-ink:#bfe0ff; --c-uc:#4a3528; --c-uc-ink:#ffd3b0; --c-core:#2a4234; --c-core-ink:#c4efd2;
-  --c-area:#45293d; --c-area-ink:#f6c9ea; --c-free:#47401f; --c-free-ink:#f9e8a6; --c-fac:#2f3558; --c-fac-ink:#cdd5ff; --c-other:#33313f; --c-other-ink:#cfcce0;
-  --warn:#ff8a85; --warn-soft:#4a2828; --ok:#7fd3a0; --edge:#5d5878; --or:#86a9ff; --done:#ffa25c; --want:#7d9fff; --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}}
+  --c-area:#45293d; --c-area-ink:#f6c9ea; --c-free:#47401f; --c-free-ink:#f9e8a6; --c-fac:#2f3558; --c-fac-ink:#cdd5ff; --c-other:#303138; --c-other-ink:#cfcce0;
+  --warn:#ff8a85; --warn-soft:#4a2828; --ok:#7fd3a0; --edge:#5c5f6b; --or:#86a9ff; --done:#ffa25c; --want:#7d9fff; --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#1b1a24; --surface:#252331; --surface-2:#2d2b3b; --line:#3a3750; --fg:#ece9f7; --muted:#a39fbb; --accent:#b4a8ff; --accent-soft:#38335a;
+  --bg:#18191d; --surface:#222328; --surface-2:#2b2c33; --line:#3a3c45; --fg:#eceef2; --muted:#a2a5b0; --accent:#b4a8ff; --accent-soft:#38335a;
   --c-req:#2a3d52; --c-req-ink:#bfe0ff; --c-uc:#4a3528; --c-uc-ink:#ffd3b0; --c-core:#2a4234; --c-core-ink:#c4efd2;
-  --c-area:#45293d; --c-area-ink:#f6c9ea; --c-free:#47401f; --c-free-ink:#f9e8a6; --c-fac:#2f3558; --c-fac-ink:#cdd5ff; --c-other:#33313f; --c-other-ink:#cfcce0;
-  --warn:#ff8a85; --warn-soft:#4a2828; --ok:#7fd3a0; --edge:#5d5878; --or:#86a9ff; --done:#ffa25c; --want:#7d9fff; --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}
+  --c-area:#45293d; --c-area-ink:#f6c9ea; --c-free:#47401f; --c-free-ink:#f9e8a6; --c-fac:#2f3558; --c-fac-ink:#cdd5ff; --c-other:#303138; --c-other-ink:#cfcce0;
+  --warn:#ff8a85; --warn-soft:#4a2828; --ok:#7fd3a0; --edge:#5c5f6b; --or:#86a9ff; --done:#ffa25c; --want:#7d9fff; --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -66,7 +66,7 @@ body{display:flex;min-height:100%;margin:0}
 .page-title{font-family:var(--f-display);font-size:1.6rem;margin:0 0 18px}
 .plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
 .plan-card{position:relative;min-height:150px;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left;color:var(--fg);font:inherit;transition:border-color .15s,box-shadow .15s}
-.plan-card:hover,.plan-card:focus-visible{border-color:var(--accent);box-shadow:0 4px 18px rgba(124,108,214,.15)}
+.plan-card:hover,.plan-card:focus-visible{border-color:var(--accent);box-shadow:0 4px 18px var(--accent-glow,rgba(124,108,214,.15))}
 .plan-card h2{margin:0;font-size:1.02rem;padding-right:56px;overflow-wrap:anywhere}.plan-card p{margin:0;color:var(--muted);font-size:.84rem}
 .plan-card .when{margin-top:auto;font-size:.75rem}
 .plan-card .acts{position:absolute;top:10px;right:10px;display:flex;gap:2px}
@@ -1266,23 +1266,37 @@ function applyTheme(){
   if(!t.colors || !t.colors.length) return;
   const cols = SLOT_VARS.map((_, i) => hex2rgb(t.colors[i % t.colors.length]));
   const dark = isDark(t);
-  const W = [255,255,255], K = [20,18,30], BG = dark ? [27,26,36] : [255,255,255];
+  // Neutrals (page, panels, lines, muted text) are rebuilt from a neutral grey tinted with the palette's
+  // darkest colour, so dark mode follows the palette instead of the default purple.
+  const tint = [...cols].sort((a, b) => lum(a) - lum(b))[0];
+  const nt = (base, k) => mix(base, tint, k);
   const vars = {};
+  const N = dark ? {
+    bg: nt([15,16,19], .16), surface: nt([25,26,30], .15), s2: nt([34,35,40], .17), line: nt([55,57,64], .22),
+    fg: nt([236,237,241], .05), muted: nt([160,163,172], .16), edge: nt([92,95,105], .28), other: nt([44,46,52], .14)
+  } : {
+    bg: nt([248,248,250], .07), surface: [255,255,255], s2: nt([240,241,244], .09), line: nt([220,222,228], .14),
+    fg: nt([34,35,42], .18), muted: nt([102,104,114], .22), edge: nt([180,183,192], .25), other: nt([236,237,241], .1)
+  };
+  const W = [255,255,255], K = mix([16,17,22], tint, .2), BG = N.surface;
+  const hx = c => '#' + rgb2hex(c);
+  Object.assign(vars, {'--bg': hx(N.bg), '--surface': hx(N.surface), '--surface-2': hx(N.s2), '--line': hx(N.line),
+    '--fg': hx(N.fg), '--muted': hx(N.muted), '--edge': hx(N.edge), '--c-other': hx(N.other),
+    '--c-other-ink': hx(toContrast(mix(N.other, dark ? W : K, .6), dark ? W : K, N.other, 6))});
   cols.forEach((c, i) => {
     const bg = dark ? mix(c, BG, .72) : mix(c, W, .7);
     const ink = dark ? toContrast(mix(c, W, .55), W, bg, 6) : toContrast(mix(c, K, .45), K, bg, 6);
-    vars[`--c-${SLOT_VARS[i]}`] = '#' + rgb2hex(bg); vars[`--c-${SLOT_VARS[i]}-ink`] = '#' + rgb2hex(ink);
+    vars[`--c-${SLOT_VARS[i]}`] = hx(bg); vars[`--c-${SLOT_VARS[i]}-ink`] = hx(ink);
   });
   const facBase = mix(cols[0], cols[3], .5);
-  vars['--c-fac'] = '#' + rgb2hex(dark ? mix(facBase, BG, .72) : mix(facBase, W, .72));
-  vars['--c-fac-ink'] = '#' + rgb2hex(dark ? toContrast(mix(facBase, W, .55), W, mix(facBase, BG, .72), 6) : toContrast(mix(facBase, K, .45), K, mix(facBase, W, .72), 6));
+  const facBg = dark ? mix(facBase, BG, .72) : mix(facBase, W, .72);
+  vars['--c-fac'] = hx(facBg);
+  vars['--c-fac-ink'] = hx(dark ? toContrast(mix(facBase, W, .55), W, facBg, 6) : toContrast(mix(facBase, K, .45), K, facBg, 6));
   const acc0 = [...cols].sort((a, b) => sat(b) - sat(a))[0];
-  const surf = dark ? [37,35,49] : W;
-  const acc = dark ? toContrast(acc0, W, surf, 4.5) : toContrast(acc0, K, surf, 4.5);
-  vars['--accent'] = '#' + rgb2hex(acc);
-  vars['--accent-soft'] = '#' + rgb2hex(mix(acc, dark ? BG : W, dark ? .7 : .84));
-  if(!dark){ vars['--bg'] = '#' + rgb2hex(mix(acc0, W, .95)); vars['--surface-2'] = '#' + rgb2hex(mix(acc0, W, .91)); vars['--line'] = '#' + rgb2hex(mix(acc0, [221,216,234], .85)); }
-  else { vars['--bg'] = '#' + rgb2hex(mix(acc0, [27,26,36], .93)); vars['--surface-2'] = '#' + rgb2hex(mix(acc0, [45,43,59], .9)); }
+  const acc = dark ? toContrast(acc0, W, N.surface, 4.5) : toContrast(acc0, K, N.surface, 4.5);
+  vars['--accent'] = hx(acc);
+  vars['--accent-soft'] = hx(mix(acc, N.surface, dark ? .72 : .84));
+  vars['--accent-glow'] = `rgba(${acc.map(Math.round).join(',')},.15)`;
   // the button text sits on the accent: use whichever of white / dark ink reads better
   vars['--on-accent'] = contrast(acc, W) >= contrast(acc, K) ? '#ffffff' : '#14121e';
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v)); applyTheme.keys = Object.keys(vars);
