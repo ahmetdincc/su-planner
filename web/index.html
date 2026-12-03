@@ -1074,7 +1074,7 @@ document.addEventListener('dragend', () => { dragCode = null; document.querySele
 function saveUI(){ store.set('ui', S); }
 // "Connect your AI": the MCP connector lives at /mcp on the same host that serves this page.
 // CONNECTOR_URL is used when the page is opened somewhere else (e.g. as a claude.ai artifact).
-const CONNECTOR_URL = '';
+const CONNECTOR_URL = 'https://su-planner.onrender.com/mcp';
 async function setupAI(){
   let url = CONNECTOR_URL;
   if(/^https?:$/.test(location.protocol)){
