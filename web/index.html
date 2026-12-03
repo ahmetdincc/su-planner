@@ -1,0 +1,1136 @@
+<title>SU Flowchart Planner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: sticky control bar, then a horizontally scrolling semester board (one column per term) with a side drawer for pools and course detail. */
+:root{
+  --bg:#f6f4fb; --surface:#ffffff; --surface-2:#efecf7; --line:#ddd8ea; --fg:#2b2840; --muted:#6c6784; --accent:#7c6cd6; --accent-soft:#e7e2fb;
+  --c-req:#cfe8ff; --c-req-ink:#2b5d8c;
+  --c-uc:#ffe3cc; --c-uc-ink:#8a4b1c;
+  --c-core:#d7f2df; --c-core-ink:#2f6b44;
+  --c-area:#f6dcf0; --c-area-ink:#7d3569;
+  --c-free:#fff3c2; --c-free-ink:#7a6213;
+  --c-fac:#dfe5ff; --c-fac-ink:#3a4794;
+  --c-other:#ececf2; --c-other-ink:#55536a;
+  --warn:#d9534f; --warn-soft:#fde2e1; --ok:#3d9a62;
+  --edge:#b9b3cf; --or:#5b8def; --done:#ec8a3c; --want:#3d6fe0;
+  --shadow:0 1px 2px rgba(60,50,110,.06),0 4px 14px rgba(60,50,110,.07);
+  --f-display:"Bricolage Grotesque","Inter",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#1b1a24; --surface:#252331; --surface-2:#2d2b3b; --line:#3a3750; --fg:#ece9f7; --muted:#a39fbb; --accent:#b4a8ff; --accent-soft:#38335a;
+  --c-req:#2a3d52; --c-req-ink:#bfe0ff; --c-uc:#4a3528; --c-uc-ink:#ffd3b0; --c-core:#2a4234; --c-core-ink:#c4efd2;
+  --c-area:#45293d; --c-area-ink:#f6c9ea; --c-free:#47401f; --c-free-ink:#f9e8a6; --c-fac:#2f3558; --c-fac-ink:#cdd5ff; --c-other:#33313f; --c-other-ink:#cfcce0;
+  --warn:#ff8a85; --warn-soft:#4a2828; --ok:#7fd3a0; --edge:#5d5878; --or:#86a9ff; --done:#ffa25c; --want:#7d9fff; --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1b1a24; --surface:#252331; --surface-2:#2d2b3b; --line:#3a3750; --fg:#ece9f7; --muted:#a39fbb; --accent:#b4a8ff; --accent-soft:#38335a;
+  --c-req:#2a3d52; --c-req-ink:#bfe0ff; --c-uc:#4a3528; --c-uc-ink:#ffd3b0; --c-core:#2a4234; --c-core-ink:#c4efd2;
+  --c-area:#45293d; --c-area-ink:#f6c9ea; --c-free:#47401f; --c-free-ink:#f9e8a6; --c-fac:#2f3558; --c-fac-ink:#cdd5ff; --c-other:#33313f; --c-other-ink:#cfcce0;
+  --warn:#ff8a85; --warn-soft:#4a2828; --ok:#7fd3a0; --edge:#5d5878; --or:#86a9ff; --done:#ffa25c; --want:#7d9fff; --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+button,select,input{font:inherit;color:inherit}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line);padding-block:12px}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand h1{font-family:var(--f-display);font-size:1.35rem;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.brand small{color:var(--muted)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin-top:10px}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.field label{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+select,input[type=number],input[type=search]{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;max-width:100%}
+input[type=number]{width:72px}
+.btn{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.course:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface-2)}
+.seg button{border:0;background:transparent;padding:7px 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg);font-weight:600}
+.check{display:flex;align-items:center;gap:6px;padding-block:7px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding-block:16px}
+@media (max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+.board-block{margin-bottom:22px}
+.board-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;margin-bottom:8px}
+.board-head h2{font-family:var(--f-display);font-size:1.1rem;margin:0}
+.board-head .meta{color:var(--muted);font-size:.85rem}
+.board-scroll{overflow-x:auto;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.board{position:relative;display:flex;gap:14px;padding:14px;min-width:min-content}
+svg.arrows{position:absolute;inset:0;pointer-events:none;overflow:visible}
+svg.arrows path{fill:none;stroke:var(--muted);stroke-opacity:.45;stroke-width:1.4}
+svg.arrows path.hl{stroke:var(--accent);stroke-opacity:1;stroke-width:2.2}
+svg.arrows path.bad{stroke:var(--warn);stroke-opacity:.9;stroke-dasharray:4 3}
+.col{width:186px;flex:none;display:flex;flex-direction:column;gap:8px;border-radius:12px;padding:8px;background:var(--surface-2);min-height:180px;position:relative;z-index:1}
+.col.summer{width:170px;background:transparent;border:1.5px dashed var(--line)}
+.col.drop{outline:2px dashed var(--accent);outline-offset:-2px}
+.feas{display:flex;flex-direction:column;gap:3px;border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:.84rem;border:1px solid var(--line);background:var(--surface)}
+.feas.ok{border-color:var(--ok)}
+.feas.bad{border-color:var(--warn);background:var(--warn-soft)}
+.feas b{font-family:var(--f-display)}
+.feas ul{margin:2px 0 0;padding-left:18px}
+.col-tools{display:flex;gap:6px;padding:0 2px 2px}
+.col-tools button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:4px 6px;cursor:pointer;font-size:.74rem;font-weight:600;color:var(--muted)}
+.col-tools button:hover{border-color:var(--accent);color:var(--fg)}
+.col-tools button svg{width:13px;height:13px}
+.col-tools button.lock{flex:0 0 32px}
+.col-tools button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg);border-color:var(--accent)}
+.col-tools button:disabled{opacity:.4;cursor:not-allowed}
+.col-h .now{font-style:normal;font-size:11px;font-weight:600;color:var(--accent);margin-left:6px;margin-right:auto}
+.col.locked{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.col.locked .course{cursor:default}
+.add-panel{background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.add-panel input{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.8rem}
+.add-res{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
+.add-res button{display:grid;grid-template-columns:1fr auto;gap:0 6px;text-align:left;border:0;background:transparent;border-radius:6px;padding:4px 6px;cursor:pointer;font-size:.74rem;color:var(--fg)}
+.add-res button:hover,.add-res button:focus-visible{background:var(--surface-2)}
+.add-res b{font-family:var(--f-mono);font-size:.74rem}
+.add-res small{grid-column:1/-1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.add-res em{font-style:normal;font-size:.66rem;color:var(--warn)}
+.add-res em.ok{color:var(--ok)}
+.course .rm{position:absolute;right:22px;top:3px;border:0;background:transparent;cursor:pointer;padding:3px;line-height:0;color:currentColor;opacity:.55}
+.course .rm svg{width:12px;height:12px}
+.course .rm:hover,.course .rm:focus-visible{opacity:1;color:var(--warn)}
+.course.ph .rm{right:4px}
+.col-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:2px 4px 4px}
+.col-h b{font-family:var(--f-display);font-size:.92rem}
+.col-h span{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.col-h span.over{color:var(--warn);font-weight:600}
+.course{position:relative;background:var(--cbg,var(--c-other));color:var(--cink,var(--c-other-ink));border-radius:10px;padding:7px 9px 22px;cursor:grab;border:1.5px solid transparent;transition:transform .12s, box-shadow .12s;user-select:none}
+.course:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.course.sel{border-color:var(--accent)}
+.course.dim{opacity:.35}
+.course.bad{border-color:var(--warn);border-style:dashed}
+.course.ph{background:transparent;border:1.5px dashed var(--cink,var(--line))}
+.course .code{font-family:var(--f-mono);font-weight:700;font-size:.8rem;letter-spacing:.01em}
+.course .nm{font-size:.76rem;line-height:1.25;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.course .cr{position:absolute;right:8px;bottom:5px;font-family:var(--f-mono);font-size:.68rem;opacity:.8}
+.course .seasons{position:absolute;left:7px;bottom:5px;display:flex;gap:3px}
+.course .seasons svg{width:14px;height:14px;fill:currentColor;opacity:.85}
+.course .star{position:absolute;right:4px;top:3px;border:0;background:transparent;cursor:pointer;padding:3px;line-height:0;color:currentColor;opacity:.45}
+.course .star svg{width:14px;height:14px}
+.course .star.on{opacity:1;color:var(--accent)}
+.course .tags{position:absolute;right:26px;top:6px;display:flex;gap:3px}
+.course .tags i{font-style:normal;font-size:.58rem;font-weight:700;font-family:var(--f-mono);padding:0 4px;border-radius:4px;background:var(--surface);color:var(--fg);opacity:.85}
+.course .wdot{position:absolute;left:-4px;top:-4px;width:12px;height:12px;border-radius:50%;background:var(--warn);border:2px solid var(--surface)}
+.cat-req{--cbg:var(--c-req);--cink:var(--c-req-ink)}
+.cat-uc{--cbg:var(--c-uc);--cink:var(--c-uc-ink)}
+.cat-core{--cbg:var(--c-core);--cink:var(--c-core-ink)}
+.cat-area{--cbg:var(--c-area);--cink:var(--c-area-ink)}
+.cat-free{--cbg:var(--c-free);--cink:var(--c-free-ink)}
+.cat-fac{--cbg:var(--c-fac);--cink:var(--c-fac-ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.78rem;color:var(--muted);align-items:center}
+.legend .sw{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--cbg);vertical-align:-2px;margin-right:4px}
+.legend svg{width:13px;height:13px;fill:currentColor;vertical-align:-2px;margin-right:3px}
+aside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:var(--shadow);min-width:0}
+.panel h3{font-family:var(--f-display);font-size:1rem;margin:0 0 8px}
+.req-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:.82rem;margin-bottom:8px}
+.bar{grid-column:1/-1;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--cink,var(--accent));opacity:.7;border-radius:99px}
+.num{font-family:var(--f-mono);font-size:.76rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tabs button{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:4px 10px;font-size:.78rem;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.pool-list{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.pool-item{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px;align-items:center;padding:5px 6px;border-radius:8px;font-size:.8rem}
+.pool-item:hover{background:var(--surface-2)}
+.pool-item .code{font-family:var(--f-mono);font-weight:700;font-size:.76rem}
+.pool-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pool-item .seasons svg{width:12px;height:12px;fill:currentColor;opacity:.7}
+.icon-btn{border:0;background:transparent;cursor:pointer;padding:3px;line-height:0;color:var(--muted)}
+.icon-btn svg{width:15px;height:15px}
+.icon-btn.on{color:var(--accent)}
+.detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:.82rem;margin:8px 0}
+.detail dt{color:var(--muted)}
+.detail dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.detail p{font-size:.82rem;color:var(--muted);margin:6px 0}
+.chip{display:inline-block;font-family:var(--f-mono);font-size:.72rem;padding:1px 6px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);cursor:pointer;margin:1px}
+.offer-grid{display:grid;grid-template-columns:auto repeat(3,1fr);gap:2px;font-size:.7rem;margin-top:6px;font-variant-numeric:tabular-nums}
+.offer-grid span{text-align:center;padding:2px 0;border-radius:4px}
+.offer-grid .y{color:var(--muted);text-align:left;padding-right:6px}
+.offer-grid .on{background:var(--accent-soft);color:var(--fg)}
+.warnings{font-size:.8rem;color:var(--warn);display:flex;flex-direction:column;gap:4px;margin:0;padding-left:16px}
+.empty{color:var(--muted);font-size:.85rem}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:.85rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.show{opacity:1}
+.loading{padding:40px 0;color:var(--muted)}
+.note{font-size:.78rem;color:var(--muted)}
+/* prerequisite map */
+.map-wrap{position:relative;height:min(78vh,820px);min-height:420px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;touch-action:none;cursor:grab}
+.map-wrap.panning{cursor:grabbing}
+.map-wrap svg.map{width:100%;height:100%;display:block;user-select:none}
+.map-tools{position:absolute;right:10px;top:10px;display:flex;gap:6px;z-index:2}
+.map-tools button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:700;color:var(--fg)}
+.map-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.75rem;color:var(--muted);margin:0 0 8px}
+.map-legend .row{display:flex;align-items:center;gap:6px}
+.map-legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--edge)}
+.map-legend i.or{border-color:var(--or)}
+.map-legend b.slash{display:inline-block;width:14px;height:3px;transform:rotate(-35deg);border-radius:2px}
+svg.map .node rect.box{stroke:transparent;stroke-width:1.5}
+svg.map .node.out rect.box{stroke:var(--muted);stroke-dasharray:4 3;fill-opacity:.55}
+svg.map .node.sel rect.box{stroke:var(--accent);stroke-width:2.5}
+svg.map .node{cursor:pointer}
+svg.map .node text{fill:var(--cink,var(--fg));font-family:var(--f-body)}
+svg.map .node text.code{font-family:var(--f-mono);font-weight:700;font-size:12px}
+svg.map .node text.nm{font-size:10.5px}
+svg.map .node text.cr{font-family:var(--f-mono);font-size:9.5px;opacity:.8}
+svg.map .node use{fill:var(--cink,var(--fg));opacity:.85}
+svg.map .edge{fill:none;stroke:var(--edge);stroke-width:1.4}
+svg.map .edge.or{stroke:var(--or)}
+svg.map .edge.hl{stroke:var(--accent);stroke-width:2.4}
+svg.map.focus .node:not(.rel){opacity:.28}
+svg.map.focus .edge:not(.hl){opacity:.15}
+svg.map .slash{stroke-width:3.2;stroke-linecap:round}
+svg.map .slash.done{stroke:var(--done)}
+svg.map .slash.want{stroke:var(--want)}
+svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px;font-weight:700}
+.btn.small{padding:5px 11px;font-size:.8rem}
+@media (prefers-reduced-motion:reduce){.course{transition:none}.toast{transition:none}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-fall" viewBox="0 0 24 24"><path d="M12 1.5l1.6 3.6 2.4-1.1-.5 3.4 3.3-1.3-1 3.1 3.4.3-2.6 2.4 1.3 1.2-4.3 1.2.8 2.2-3.7-.9V22h-1.4v-4.4l-3.7.9.8-2.2-4.3-1.2 1.3-1.2L3.2 11.5l3.4-.3-1-3.1 3.3 1.3-.5-3.4 2.4 1.1z"/></symbol>
+    <symbol id="i-spring" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3c0 .3 0 .6-.1.9A3 3 0 1 1 17.6 11a3 3 0 1 1-2.2 4.9A3 3 0 1 1 9.6 16a3 3 0 1 1-2.3-5A3 3 0 1 1 9.1 5.9 3 3 0 0 1 12 2zm0 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></symbol>
+    <symbol id="i-summer" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8L7 8.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4L17 8.4z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></symbol>
+    <symbol id="i-star-o" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path fill="currentColor" d="M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.5v9A1.5 1.5 0 0 1 18.5 22h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10zm2 0h6V7a3 3 0 0 0-6 0z"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M5.5 11h13a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5zM8 11V7a4 4 0 0 1 7.7-1.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 12h14"/></symbol>
+  </defs>
+</svg>
+
+<header class="top wrap">
+  <div class="brand"><h1>SU Flowchart Planner</h1><small id="dataStamp">Sabancı University · undergraduate degree requirements</small></div>
+  <div class="controls">
+    <div class="field"><label>View</label>
+      <div class="seg" role="group" aria-label="View"><button id="mCols" aria-pressed="true">Semesters</button><button id="mMap" aria-pressed="false">Prerequisite map</button></div></div>
+    <div class="field"><label for="progA">Program</label><select id="progA"></select></div>
+    <div class="field"><label for="termA">Admit term</label><select id="termA"></select></div>
+    <div class="field"><label for="secondType">Second program</label>
+      <select id="secondType"><option value="none">None</option><option value="dm">Double major</option><option value="minor">Minor</option></select></div>
+    <div class="field" id="progBField" hidden><label for="progB">in</label><select id="progB"></select></div>
+    <div class="field" id="viewField" hidden><label>Flowcharts</label>
+      <div class="seg" role="group" aria-label="Flowchart layout"><button id="vSep" aria-pressed="true">Separate</button><button id="vComb" aria-pressed="false">Combined</button></div></div>
+    <div class="field"><label for="curN">Current term</label><select id="curN"></select></div>
+    <button class="btn" id="pastDone" title="Marks every course placed before the current term as completed, locks those terms, and keeps the current term as in progress so new courses start the term after">Mark earlier terms completed</button>
+    <div class="field"><label for="gradN">Graduate by</label><select id="gradN"></select></div>
+    <div class="field"><label for="maxCr">Max SU / term</label><input id="maxCr" type="number" min="9" max="30" value="19"></div>
+    <label class="check"><input type="checkbox" id="useSummer"> Summer terms</label>
+    <label class="check" title="International students are exempt from TLL and HIST courses"><input type="checkbox" id="intl"> International student</label>
+    <label class="check"><input type="checkbox" id="showArrows" checked> Prerequisite arrows</label>
+    <button class="btn primary" id="genBtn">Generate plan</button>
+    <button class="btn" id="resetBtn">Reset edits</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="boards" aria-live="polite"><div class="loading">Loading course data…</div></section>
+  <aside>
+    <div class="panel detail" id="detail"><h3>Course</h3><p class="empty">Click a course box to see its prerequisites, offering history and description. Drag boxes between terms to edit the flowchart.</p></div>
+    <div class="panel"><h3>Requirements</h3><div id="reqs"></div></div>
+    <div class="panel"><h3>Courses &amp; pools</h3>
+      <input type="search" id="q" placeholder="Search code or name" style="width:100%;margin-bottom:8px" aria-label="Search courses">
+      <div class="tabs" id="poolTabs"></div>
+      <div class="pool-list" id="poolList"></div>
+      <p class="note">Star a course to mark it as wanted. Generate plan places starred courses, their prerequisites and all required courses into terms.</p>
+    </div>
+    <div class="panel"><h3>Legend</h3><div class="legend" id="legend"></div></div>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('suplan:'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('suplan:'+k, JSON.stringify(v)); }catch(e){} }
+};
+let D = null;           // data.json
+let S = store.get('ui', {progA:'BSCS', termA:null, second:'none', progB:'BSEE', view:'sep', maxCr:19, summer:false, arrows:true, pool:null});
+let FAV = new Set(store.get('fav', []));
+let DONE = new Set(store.get('done', []));
+let selected = null;
+
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'), 1800); };
+const icon = (id, cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const SEASON_ICON = {F:'i-fall', S:'i-spring', U:'i-summer'};
+const SEASON_NAME = {F:'Fall', S:'Spring', U:'Summer'};
+
+// ---------- term helpers ----------
+const termLabel = code => { const y = +code.slice(0,4), s = code.slice(4); return (s==='01'?'Fall ':'Spring ') + (s==='01'? `${y}-${y+1}` : `${y}-${y+1}`); };
+function termSeq(admit, n, summer){
+  // admit 'YYYY01' = Fall YYYY-(YYYY+1), 'YYYY02' = Spring YYYY-(YYYY+1)
+  let y = +admit.slice(0,4), s = admit.slice(4)==='01' ? 'F' : 'S';
+  const out = []; let regular = 0;
+  while(regular < n){
+    out.push({season:s, year:y, label:`${SEASON_NAME[s]} ${String(y).slice(2)}-${String(y+1).slice(2)}`, regular:true, idx:out.length});
+    regular++;
+    if(s==='F'){ s='S'; }
+    else if(s==='S'){ if(summer && regular < n) out.push({season:'U', year:y, label:`Summer ${String(y).slice(2)}-${String(y+1).slice(2)}`, regular:false, idx:out.length}); s='F'; y++; }
+  }
+  return out;
+}
+
+// ---------- prerequisite expressions ----------
+// grammar: expr := term ( 'or' term )* ; term := atom ( 'and' atom )* ; atom := CODE | '(' expr ')'
+function parseExpr(src){
+  if(!src) return null;
+  const toks = src.match(/\(|\)|\band\b|\bor\b|[A-Z]{2,5} ?\d{3,4}[A-Z]?/gi) || [];
+  let i = 0;
+  const atom = () => { const t = toks[i]; if(t === '('){ i++; const e = expr(); if(toks[i]===')') i++; return e; } i++; return t && !/^(and|or|\))$/i.test(t) ? {c: t.toUpperCase().replace(/^([A-Z]+) ?/, '$1 ')} : null; };
+  const term = () => { const xs=[atom()]; while(/^and$/i.test(toks[i]||'')){ i++; xs.push(atom()); } const f=xs.filter(Boolean); return f.length>1?{and:f}:f[0]||null; };
+  const expr = () => { const xs=[term()]; while(/^or$/i.test(toks[i]||'')){ i++; xs.push(term()); } const f=xs.filter(Boolean); return f.length>1?{or:f}:f[0]||null; };
+  try { return expr(); } catch(e){ return null; }
+}
+const evalExpr = (e, has) => !e ? true : e.c ? has(e.c) : e.and ? e.and.every(x=>evalExpr(x,has)) : e.or.some(x=>evalExpr(x,has));
+const codesIn = (e, out=new Set()) => { if(!e) return out; if(e.c) out.add(e.c); (e.and||e.or||[]).forEach(x=>codesIn(x,out)); return out; };
+const exprText = e => !e ? '' : e.c ? e.c : e.and ? e.and.map(x=>x.or?`(${exprText(x)})`:exprText(x)).join(' and ') : e.or.map(exprText).join(' or ');
+// pick a minimal set of courses that satisfies e, preferring ones already chosen
+function satisfyWith(e, chosen){
+  if(!e) return [];
+  if(e.c) return [e.c];
+  if(e.and) return e.and.flatMap(x=>satisfyWith(x, chosen));
+  const opts = e.or.map(x=>satisfyWith(x, chosen));
+  opts.sort((a,b)=> a.filter(c=>!chosen.has(c)).length - b.filter(c=>!chosen.has(c)).length || a.length-b.length);
+  return opts[0];
+}
+const PRE = new Map();
+const preOf = code => { if(!PRE.has(code)){ const c = D.courses[code]; PRE.set(code, parseExpr(c && c.pre)); } return PRE.get(code); };
+
+// ---------- seasons ----------
+const isInternship = code => /^[A-Z]+ 395$/.test(code) && /internship/i.test((D.courses[code]||{}).n || '');
+function seasonsOf(code){
+  if(isInternship(code)) return new Set(['U']);
+  const c = D.courses[code]; if(!c || !c.o || !c.o.length) return null;
+  const recent = c.o.filter(t => +t.slice(1) >= D.recentFrom);
+  const src = recent.length ? recent : c.o;
+  const s = new Set(src.map(t => t[0])); return s;
+}
+const seasonIcons = code => { const s = seasonsOf(code); if(!s) return ''; return ['F','S','U'].filter(x=>s.has(x)).map(x=>`<svg aria-label="${SEASON_NAME[x]}"><title>Offered in ${SEASON_NAME[x]}</title><use href="#${SEASON_ICON[x]}"/></svg>`).join(''); };
+
+// ---------- program model ----------
+const KIND_CLASS = {req:'cat-req', uc:'cat-uc', hum:'cat-uc', core:'cat-core', area:'cat-area', free:'cat-free', fac:'cat-fac'};
+const CAT_CLASS = c => KIND_CLASS[c.kind] || 'cat-other';
+const CAT_SHORT = {'cat-req':'Required','cat-uc':'University','cat-core':'Core elective','cat-area':'Area elective','cat-free':'Free elective','cat-fac':'Faculty course','cat-other':'Other'};
+function nearestDegree(prog, term){
+  const keys = D.terms.map(t=>t.code).filter(t => D.degrees[prog+'_'+t]);
+  if(!keys.length) return null;
+  const best = keys.includes(term) ? term : keys.filter(t=>t<=term).pop() || keys[0];
+  return {key: prog+'_'+best, term: best, deg: D.degrees[prog+'_'+best]};
+}
+function programModel(prog, term, kind){
+  const nd = nearestDegree(prog, term); if(!nd) return null;
+  const deg = nd.deg;
+  const cats = deg.cats.map(c => ({...c, cls: CAT_CLASS(c), pool: new Set([...(c.courses||[]), ...(c.pools||[]).flatMap(p => D.pools[p] || [])])}));
+  // e.g. "at least 9 credits of which should be from 400-level EE courses"
+  cats.forEach(c => { const m = (c.notes||'').match(/at least (\d+) (?:SU )?credits of which (?:should|must) be from (\d)00-level ([A-Z]+) courses/i); if(m) c.lvl = {su: +m[1], level: +m[2], subj: m[3].toUpperCase()}; });
+  let required = new Set();
+  cats.forEach(c => (c.required||[]).forEach(x => required.add(x)));
+  if(S.intl) required = new Set([...required].filter(c => !/^(TLL|HIST) /.test(c)));
+
+  const catOf = code => { for(const c of cats){ if((c.required||[]).includes(code)) return c; } for(const c of cats){ if(c.pool.has(code) && !/^(free|fac|eng|basic)$/.test(c.kind)) return c; } for(const c of cats){ if(c.pool.has(code)) return c; } return null; };
+  const byKind = k => cats.find(c => c.kind === k);
+  const total = parseFloat(deg.totalSu) || cats.reduce((a,c) => a + (/^(uc|req|core|area|free)$/.test(c.kind) ? (parseFloat(c.su)||0) : 0), 0);
+  return {prog, term: nd.term, deg, cats, required, catOf, byKind, total, kind, name: D.programs[prog] || (D.minors[prog] + ' minor')};
+}
+
+// ---------- scheduler ----------
+function levelOf(code){ const m = code.match(/(\d)\d\d/); return m ? +m[1] : 1; }
+function creditOf(code){ if(code.startsWith('#')) return 3; const c = D.courses[code]; const v = c ? parseFloat(c.su) : NaN; return isNaN(v) ? 3 : v; }
+const coreNeed = c => Math.max(parseFloat(c.su) || 0, parseFloat(c.suNote) || 0);
+// Evaluate one program's requirements for a set of planned codes (real courses and '#prog:cat:i' placeholders).
+// Extra core credits flow to area, extra area to free. Courses from another program's list count as free electives.
+const ECTS_AVG = {};
+// A real course only adds to totals when it falls into some program's required list or a credit pool
+// (faculty-course lists alone don't count, e.g. MATH 201 when MATH 212 is the required one).
+const countsIn = (models, c) => c.startsWith('#') || models.some(m => m.required.has(c) || m.cats.some(k => /^(uc|hum|req|core|area|free)$/.test(k.kind) && k.pool.has(c)));
+const lvlMatch = (lvl, c) => c.startsWith(lvl.subj + ' ') && levelOf(c) === lvl.level;
+function evalProgram(m, codes, models){
+  const rows = []; const real = codes.filter(c => !c.startsWith('#'));
+  const ph = codes.filter(c => c.startsWith('#'));
+  const isSecond = models.indexOf(m) > 0;
+  const ucCats = m.cats.filter(c => c.kind === 'uc' || c.kind === 'hum');
+  const inUC = code => models.some(o => o.cats.some(c => (c.kind === 'uc' || c.kind === 'hum') && c.pool.has(code)));
+  const phOf = kind => ph.filter(x => { const [prog, cid] = x.slice(1).split(':'); return prog === m.prog && (m.cats.find(c => c.id === cid) || {}).kind === kind; }).length * 3;
+  const foreignPh = ph.filter(x => !x.startsWith('#' + m.prog + ':') && !/:UC_HUM:/.test(x)).length * 3;
+  const cr = c => creditOf(c);
+  const core = m.byKind('core'), area = m.byKind('area'), free = m.byKind('free'), hum = m.byKind('hum');
+  let reqHave = 0, ucHave = 0, humN = 0, coreHave = 0, areaHave = 0, freeHave = 0;
+  const reqCat = m.cats.find(c => c.kind === 'req');
+  real.forEach(c => {
+    if(m.required.has(c)){ if(inUC(c) && m.kind !== 'minor') ucHave += cr(c); else reqHave += cr(c); return; }
+    if(inUC(c)){ if(m.kind !== 'minor' && !isSecond){ if(hum && hum.pool.has(c) && humN < (hum.pick||1)){ humN++; ucHave += cr(c); } } return; }
+    if(core && core.pool.has(c)) coreHave += cr(c);
+    else if(area && area.pool.has(c)) areaHave += cr(c);
+    else if(free && (free.pool.has(c) || models.some(o => o !== m && countsIn([o], c)))) freeHave += cr(c);
+  });
+  coreHave += phOf('core'); areaHave += phOf('area'); freeHave += phOf('free') + (m.kind === 'minor' ? 0 : foreignPh);
+  if(!isSecond) { humN += phOf('hum')/3; ucHave += phOf('hum'); }
+  const cN = core ? (m.kind === 'minor' ? (parseFloat(core.su)||0) : coreNeed(core)) : 0, aN = area ? parseFloat(area.su)||0 : 0, fN = free ? parseFloat(free.su)||0 : 0;
+  let spill = Math.max(0, coreHave - cN); const coreCount = Math.min(coreHave, cN || coreHave);
+  areaHave += spill; spill = Math.max(0, areaHave - aN); const areaCount = Math.min(areaHave, aN || areaHave);
+  freeHave += spill;
+  const row = (cat, have, need, unit, extra) => rows.push({cat, name: cat.name, cls: cat.cls, have, need, unit, ok: !need || have >= need - 1e-9, note: extra || ''});
+  m.cats.forEach(c => {
+    if(c.kind === 'uc'){ if(!isSecond && m.kind !== 'minor') row(c, ucHave, parseFloat(c.su)||0, 'SU'); }
+    else if(c.kind === 'hum'){ if(!isSecond && m.kind !== 'minor') row(c, Math.min(humN, c.pick||1), c.pick||1, 'courses'); }
+    else if(c.kind === 'req') row(c, reqHave, m.kind === 'minor' ? (parseFloat(c.su)||0) : [...m.required].filter(x => !inUC(x)).reduce((a,x)=>a+cr(x),0), 'SU');
+    else if(c.kind === 'core' && c.lvl){
+      row(c, coreHave, cN, 'SU', c.suNote && parseFloat(c.suNote) !== parseFloat(c.su) ? `summary table says ${c.su} SU, detailed text says ${c.suNote} SU; using ${cN}` : (coreHave > cN ? `${coreHave - cN} SU extra counted as area` : ''));
+      const lv = real.filter(x => c.pool.has(x) && lvlMatch(c.lvl, x)).reduce((a,x) => a + cr(x), 0) + ph.filter(x => x.startsWith(`#${m.prog}:${c.id}:L`)).length * 3;
+      rows.push({cat:{...c, kind:'lvl', id: c.id + '_LVL'}, name:`${c.name}: ${c.lvl.level}00-level ${c.lvl.subj}`, cls:c.cls, have:lv, need:c.lvl.su, unit:'SU', ok: lv >= c.lvl.su, note:`at least ${c.lvl.su} of the core credits must be ${c.lvl.level}XX ${c.lvl.subj} courses`});
+    }
+    else if(c.kind === 'core') row(c, coreHave, cN, 'SU', c.suNote && parseFloat(c.suNote) !== parseFloat(c.su) ? `summary table says ${c.su} SU, detailed text says ${c.suNote} SU; using ${cN}` : (coreHave > cN ? `${coreHave - cN} SU extra counted as area` : ''));
+    else if(c.kind === 'area') row(c, areaHave, aN, 'SU', areaHave > aN ? `${areaHave - aN} SU extra counted as free` : '');
+    else if(c.kind === 'free') row(c, freeHave, fN, 'SU');
+    else if(c.kind === 'fac'){ const n = real.filter(x => c.pool.has(x) || (c.starred||[]).includes(x)).length; row(c, n, parseFloat(c.minc)||0, 'courses'); }
+    else if(c.kind === 'eng' || c.kind === 'basic'){
+      const re = c.kind === 'eng' ? /ENGINEERING:([\d.]+)/ : /BASIC:([\d.]+)/;
+      const ectsOf = x => parseFloat((((D.courses[x]||{}).ectsText||'').match(re)||[])[1]) || 0;
+      const e = real.filter(x => countsIn(models, x)).reduce((a,x) => a + ectsOf(x), 0);
+      // elective placeholders: estimate with the average of their pool
+      let est = 0;
+      ph.forEach(x => { const [prog, cid] = x.slice(1).split(':'); const mm = models.find(o => o.prog === prog); const cat = mm && mm.cats.find(k => k.id === cid); if(!cat || !cat.pool) return;
+        const key = cid + '|' + c.kind; if(!(key in ECTS_AVG)){ const v = [...cat.pool].map(ectsOf); ECTS_AVG[key] = v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; } est += ECTS_AVG[key]; });
+      est = Math.round(est);
+      row(c, e + est, parseFloat(c.ects)||0, 'ECTS', est ? `${e} ECTS from chosen courses + about ${est} estimated from open elective slots (depends on which electives you pick)` : '');
+    }
+  });
+  if(m.kind === 'dm'){
+    const a = models[0]; const tot = codes.filter(c => countsIn(models, c)).reduce((s,c) => s + cr(c), 0); const need = a.total + 30;
+    const skipped = real.filter(c => !countsIn(models, c));
+    rows.push({cat:{id:'DM30'}, name:`Double major total (${a.total} + 30 SU)`, cls:'cat-other', have: tot, need, unit:'SU', ok: tot >= need, note:'courses that count toward a requirement of either program' + (skipped.length ? `; not counted: ${skipped.join(', ')}` : '')});
+  }
+  return rows;
+}
+function placeholders(models, chosen){
+  const codes = [...chosen]; const ph = [];
+  const nextId = (prog, cid) => { const pre = `#${prog}:${cid}:`; let i = 0; while(chosen.has(pre+i) || ph.includes(pre+i)) i++; return pre+i; };
+  models.forEach(m => {
+    const core = m.byKind('core');
+    if(core && core.lvl){ const r = evalProgram(m, [...codes, ...ph], models).find(x => x.cat.kind === 'lvl'); if(r && !r.ok){ for(let i=0;i<Math.ceil((r.need - r.have)/3);i++){ let j = 0; while(chosen.has(`#${m.prog}:${core.id}:L${j}`) || ph.includes(`#${m.prog}:${core.id}:L${j}`)) j++; ph.push(`#${m.prog}:${core.id}:L${j}`); } } }
+    for(const kind of ['hum','core','area','free']){
+      const r = evalProgram(m, [...codes, ...ph], models).find(x => x.cat.kind === kind);
+      if(!r || r.ok) continue;
+      const n = kind === 'hum' ? r.need - r.have : Math.ceil((r.need - r.have) / 3);
+      for(let i=0;i<n;i++) ph.push(nextId(m.prog, r.cat.id));
+    }
+    if(m.kind === 'dm'){ const r = evalProgram(m, [...codes, ...ph], models).find(x => x.cat.id === 'DM30'); if(r && !r.ok){ const core = m.byKind('core') || m.byKind('free'); for(let i=0;i<Math.ceil((r.need - r.have)/3);i++) ph.push(nextId(m.prog, core ? core.id : 'DM30')); } }
+  });
+  return ph;
+}
+// Terms before the current term are only skipped once the user has recorded completed courses;
+// otherwise the plan starts at the admit term so the earlier terms show what should have been taken.
+function planStart(){ return DONE.size ? curIdx() : 0; }
+function buildPlan(models, terms, maxCr, fixed = {}){
+  const lockedIdx = new Set(Object.values(fixed));
+  const chosen = new Set([...DONE, ...Object.keys(fixed)]);
+  models.forEach(m => m.required.forEach(c => chosen.add(c)));
+  FAV.forEach(c => chosen.add(c));
+  // prerequisite closure
+  let grew = true, guard = 0;
+  while(grew && guard++ < 10){ grew = false;
+    [...chosen].forEach(c => { satisfyWith(preOf(c), chosen).forEach(p => { if(!chosen.has(p) && D.courses[p]){ chosen.add(p); grew = true; } }); });
+  }
+  const ph = placeholders(models, chosen);
+  const all = [...chosen, ...ph];
+  // dependents height (critical path)
+  const deps = new Map(all.map(c=>[c,[]]));
+  all.forEach(c => codesIn(preOf(c)).forEach(p => deps.has(p) && deps.get(p).push(c)));
+  const H = new Map(); const height = (c, seen=new Set()) => { if(H.has(c)) return H.get(c); if(seen.has(c)) return 0; seen.add(c); const h = 1 + Math.max(0, ...deps.get(c).map(d=>height(d,seen))); H.set(c,h); return h; };
+  all.forEach(c=>height(c));
+  const phKind = id => { const [prog, cid] = id.slice(1).split(':'); const m = models.find(x => x.prog === prog); return ((m && m.cats.find(c => c.id === cid)) || {}).kind; };
+  const phMin = id => ({free:2, hum:1, core:3})[phKind(id)] ?? 4;
+  const minYear = c => { const m = ((D.courses[c]||{}).d || '').match(/after (?:the )?(\d)(?:st|nd|rd|th) year/i); return m ? +m[1] * 2 : 0; };
+  const earliest = c => c.startsWith('#') ? (/:L\d+$/.test(c) ? 5 : phMin(c)) : Math.max(0, (levelOf(c)-1)*2 - 1, minYear(c) - 1);
+  const place = {}; const done = new Set(DONE); let left = new Set(all.filter(c => !DONE.has(c) && !(c in fixed)));
+  DONE.forEach(c => place[c] = -2);
+  for(const t of terms){
+    if(lockedIdx.has(t.idx)){ Object.entries(fixed).forEach(([c,i]) => { if(i === t.idx){ place[c] = i; done.add(c); } }); continue; }
+    if(t.idx < planStart()) continue;
+    const cap = t.regular ? maxCr : Math.min(maxCr, 7);
+    let used = 0; const now = [];
+    const regIndex = terms.slice(0, t.idx+1).filter(x=>x.regular).length - 1;
+    const nowSet = new Set();
+    let crDone = 0; done.forEach(x => { crDone += creditOf(x); });
+    const cand = [...left].filter(c => {
+      if(((D.courses[c]||{}).minCr || 0) > crDone) return false;
+      if(!t.regular && c.startsWith('#')) return false;
+      if(!t.regular && !S.summer){ const ss = seasonsOf(c); if(!ss || ss.size !== 1 || !ss.has('U')) return false; }
+      if(regIndex < earliest(c) && t.regular) return false;
+      if(!t.regular && regIndex < earliest(c) - 1) return false;
+      const s = c.startsWith('#') ? null : seasonsOf(c);
+      if(s && !s.has(t.season)) return false;
+      if(!s && !t.regular) return false;
+      return evalExpr(preOf(c), x => done.has(x) || !chosen.has(x) && !D.courses[x]) || !!(D.courses[c]||{}).conc;
+    }).sort((a,b) => (H.get(b)-H.get(a)) || (FAV.has(b)-FAV.has(a)) || (a.startsWith('#')-b.startsWith('#')) || levelOf(a)-levelOf(b) || a.localeCompare(b));
+    for(const c of cand){
+      const cr = creditOf(c); if(used + cr > cap && used > 0) continue;
+      if((D.courses[c]||{}).conc && !evalExpr(preOf(c), x => done.has(x) || nowSet.has(x) || !chosen.has(x) && !D.courses[x])) continue;
+      now.push(c); nowSet.add(c); used += cr;
+    }
+    now.forEach(c => { place[c] = t.idx; left.delete(c); });
+    now.forEach(c => done.add(c));
+    if(!left.size && ![...lockedIdx].some(i => i > t.idx)) break;
+  }
+  Object.entries(fixed).forEach(([c,i]) => { if(place[c] == null) place[c] = i; });
+  // anything left goes in a final overflow term
+  left.forEach(c => place[c] = -1);
+  return place;
+}
+
+// ---------- state per plan ----------
+function planKey(){ return [S.progA, S.termA, S.second, S.second==='none'?'':S.progB, S.intl?'i':''].join('|'); }
+function currentModels(){
+  const ms = [programModel(S.progA, S.termA, 'major')];
+  const okB = S.second === 'dm' ? D.programs[S.progB] && S.progB !== S.progA : S.second === 'minor' && D.minors[S.progB];
+  if(okB){ const m = programModel(S.progB, S.termA, S.second); if(m) ms.push(m); }
+  const out = ms.filter(Boolean);
+  // "A or B is required" (at most one may be taken): choose one option for all programs together,
+  // preferring the main major's choice. Internships are treated the same way: one internship in total.
+  const groups = []; out.forEach(m => m.cats.forEach(c => (c.alts||[]).forEach(g => groups.push(g))));
+  const interns = [...new Set(out.flatMap(m => [...m.required].filter(isInternship)))];
+  if(interns.length > 1) groups.push(interns);
+  groups.forEach(grp => {
+    const pick = grp.find(x => out[0].required.has(x)) || grp.find(x => out.some(o => o.required.has(x)));
+    if(!pick) return;
+    out.forEach(m => { if(grp.some(x => m.required.has(x))){ grp.forEach(x => m.required.delete(x)); m.required.add(pick); } });
+  });
+  return out;
+}
+function termsFor(n){ return termSeq(S.termA, n, true); }
+function defaultCurN(){
+  const now = new Date(); const y = now.getFullYear(), mo = now.getMonth() + 1;
+  const ay = mo >= 7 ? y : y - 1; const season = mo >= 7 || mo <= 1 ? '01' : '02';
+  const target = `${ay}${season}`; const ts = termSeq(S.termA, 16, false);
+  const i = ts.findIndex(t => `${t.year}${t.season==='F'?'01':'02'}` === target);
+  return i < 0 ? (target < S.termA ? 0 : 0) : i;
+}
+const curN = () => S.curN != null ? S.curN : defaultCurN();
+const curIdx = () => { const ts = termsFor(20).filter(t => t.regular); return (ts[curN()] || ts[0]).idx; };
+
+// ---------- rendering ----------
+let CUR_MODELS = null;
+let PLAN = null;   // {place:{code:termIdx}}
+function ensurePlan(force){
+  const k = planKey();
+  const saved = !force && store.get('plan:'+k, null);
+  const models = currentModels(); CUR_MODELS = models;
+  const nReg = S.gradN || (models.length > 1 && models[1].kind==='dm' ? 10 : 8);
+  const terms = termsFor(nReg + 2);
+  if(saved && saved.summer === S.summer){ PLAN = saved; PLAN.locked = PLAN.locked || []; }
+  else {
+    const prev = force && PLAN && PLAN.key === k ? PLAN : null;
+    const locked = prev ? (prev.locked || []) : [];
+    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i)) fixed[c] = i; });
+    const usable = termsFor(nReg).filter(t => t.idx < termsFor(nReg).length);
+    PLAN = {place: balancedPlan(models, usable, fixed), summer: S.summer, nReg, locked, key: k};
+    store.set('plan:'+k, PLAN);
+  }
+  PLAN.key = k;
+  return {models, terms: termsFor(PLAN.nReg || nReg)};
+}
+// Greedy filling front-loads terms (18-20 SU early, ~9 SU at the end). Retry with a lower per-term cap
+// and keep the lowest cap that still finishes in the same term with nothing unplaced.
+function balancedPlan(models, terms, fixed){
+  const base = buildPlan(models, terms, S.maxCr, fixed);
+  const lastOf = pl => Math.max(-1, ...Object.values(pl));
+  const unplaced = pl => Object.values(pl).some(i => i === -1);
+  if(unplaced(base)) return base;
+  const last = lastOf(base); const start = planStart();
+  const regs = terms.filter(t => t.regular && t.idx >= start && t.idx <= last && !Object.values(fixed).includes(t.idx)).length;
+  const load = Object.entries(base).filter(([c,i]) => i >= start && !(c in fixed) && terms[i] && terms[i].regular).reduce((a,[c]) => a + creditOf(c), 0);
+  const spread = pl => { const by = {}; Object.entries(pl).forEach(([c,i]) => { if(i >= start && terms[i] && terms[i].regular && !Object.values(fixed).includes(i)) by[i] = (by[i]||0) + creditOf(c); });
+    const v = terms.filter(t => t.regular && t.idx >= start && t.idx <= last && !Object.values(fixed).includes(t.idx)).map(t => by[t.idx] || 0); return Math.max(...v) - Math.min(...v); };
+  let best = base, bestS = spread(base);
+  for(let cap = Math.floor(load / Math.max(1, regs)); cap < S.maxCr; cap++){
+    const p = buildPlan(models, terms, cap, fixed);
+    if(unplaced(p) || lastOf(p) > last) continue;
+    const sp = spread(p); if(sp < bestS){ best = p; bestS = sp; }
+  }
+  return best;
+}
+function savePlan(){ store.set('plan:'+planKey(), PLAN); }
+const isLocked = idx => !!(PLAN && PLAN.locked && PLAN.locked.includes(idx));
+let addOpen = null;
+function suggestFor(idx, q, models, terms){
+  const t = terms[idx]; if(!t) return [];
+  const pri = new Map();
+  models.forEach(m => m.cats.forEach(c => {
+    const w = {req:0, hum:1, core:2, area:3, uc:4}[c.kind] ?? 6;
+    c.pool.forEach(x => { if(!pri.has(x) || pri.get(x) > w) pri.set(x, w); });
+  }));
+  FAV.forEach(x => pri.set(x, -1));
+  let pool = q ? Object.keys(D.courses).filter(c => c.toLowerCase().includes(q) || (D.courses[c].n||'').toLowerCase().includes(q)) : [...pri.keys()];
+  pool = pool.filter(c => PLAN.place[c] !== idx && D.courses[c]);
+  const score = c => { const ss = seasonsOf(c); const seasonOk = !ss || ss.has(t.season); const conc = !!(D.courses[c]||{}).conc;
+    const preOk = evalExpr(preOf(c), x => !D.courses[x] && !(x in PLAN.place) || PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && (conc ? PLAN.place[x] <= idx : PLAN.place[x] < idx));
+    return {c, seasonOk, preOk, w: pri.has(c) ? pri.get(c) : 9, placed: PLAN.place[c] != null}; };
+  return pool.map(score).sort((a,b) => (b.seasonOk && b.preOk) - (a.seasonOk && a.preOk) || a.placed - b.placed || a.w - b.w || a.c.localeCompare(b.c, undefined, {numeric:true})).slice(0, 40);
+}
+function renderAddResults(idx){
+  const box = document.querySelector('.add-res'); if(!box) return;
+  const {models, terms} = ensurePlan(false);
+  const q = (document.getElementById('addQ')?.value || '').trim().toLowerCase();
+  const list = suggestFor(idx, q, models, terms);
+  const where = c => { const i = PLAN.place[c]; return i == null ? '' : i === -2 ? 'completed' : i === -1 ? 'unplaced' : 'in ' + (terms[i] ? terms[i].label : 'plan'); };
+  box.innerHTML = list.map(r => `<button data-addcode="${esc(r.c)}"><b>${esc(r.c)}</b>${r.seasonOk && r.preOk ? '<em class="ok">fits</em>' : `<em>${!r.seasonOk ? 'not this season' : 'prereq missing'}</em>`}<small>${esc(D.courses[r.c].n || '')}${r.placed ? ' · ' + esc(where(r.c)) : ''}</small></button>`).join('') || '<p class="empty" style="margin:4px">No matching courses</p>';
+}
+
+function courseInfo(code, models){
+  if(code.startsWith('#')){
+    const [prog, cat, slot] = code.slice(1).split(':'); const m = models.find(x=>x.prog===prog) || models[0]; const c = m && m.cats.find(x=>x.id===cat);
+    const short = D.short[prog] || prog; const base = c ? c.name.replace(/ Courses?$/,'').replace(/ Electives?$/,'') : 'Extra elective';
+    const lv = c && c.lvl && /^L/.test(slot || '');
+    const label = c && /^(uc|hum)$/.test(c.kind) ? base : `${short} ${base.toLowerCase()}` + (lv ? `, ${c.lvl.level}XX` : '');
+    const name = lv ? `Choose a ${c.lvl.level}00-level ${c.lvl.subj} course from the ${D.programs[prog]||prog} core pool` : `Choose from the ${D.programs[prog]||prog} pool`;
+    return {code: label, name, cls: c ? c.cls : 'cat-other', ph:true, cr:3, prog};
+  }
+  const c = D.courses[code] || {};
+  const owners = models.filter(m => m.required.has(code) || (m.catOf(code) && !/^(free|fac|eng|basic)$/.test(m.catOf(code).kind)));
+  const m0 = owners.find(m => m.required.has(code)) || owners[0];
+  const cat = m0 && m0.catOf(code);
+  return {code, name: c.n || '', cls: cat ? cat.cls : 'cat-other', cr: creditOf(code), owners: owners.map(m=>m.prog)};
+}
+
+function validate(code, idx, terms, place){
+  const w = [];
+  if(code.startsWith('#') || idx < 0) return w;
+  const t = terms[idx]; if(!t) return w;
+  const s = seasonsOf(code); if(s && !s.has(t.season)) w.push(`Not offered in ${SEASON_NAME[t.season]} recently`);
+  if(typeof CUR_MODELS !== 'undefined' && CUR_MODELS && !countsIn(CUR_MODELS, code)) w.push('Does not count toward any requirement of your program(s)');
+  const minCr = (D.courses[code]||{}).minCr;
+  if(minCr){ let had = 0; Object.entries(place).forEach(([x,i]) => { if((i === -2 || i >= 0 && i < idx)) had += creditOf(x); }); if(had < minCr) w.push(`Needs ${minCr} completed SU credits first (about ${had} by then)`); }
+  const e = preOf(code);
+  if(e){
+    const conc = !!(D.courses[code]||{}).conc;
+    const ok = evalExpr(e, x => !D.courses[x] && !(x in place) || place[x] === -2 || place[x] != null && place[x] >= 0 && (conc ? place[x] <= idx : place[x] < idx));
+    if(!ok) w.push(`Prerequisite not met before this term: ${exprText(e)}`);
+  }
+  return w;
+}
+
+function render(){
+  if(!D) return;
+  const {models, terms} = ensurePlan(false);
+  const boards = $('#boards');
+  const keepX = [...boards.querySelectorAll('.board-scroll')].map(e => e.scrollLeft), keepY = window.scrollY;
+  const restoreScroll = () => { boards.querySelectorAll('.board-scroll').forEach((e,i) => { if(keepX[i] != null) e.scrollLeft = keepX[i]; }); if(Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY); };
+  boards.innerHTML = '';
+  const showSep = models.length > 1 && S.view === 'sep' && S.mode === 'map';
+  const groups = showSep ? models.map(m => ({title: `${m.name}`, sub: m.kind==='minor'?'Minor':'Major', filter: code => {
+      if(code.startsWith('#')) return code.startsWith('#'+m.prog+':');
+      const others = models.filter(o => o !== m);
+      if(m.required.has(code)) return true;
+      if(others.some(o => o.required.has(code))) return false;
+      const mine = courseInfo(code, models).owners || [];
+      if(mine.includes(m.prog)) return true;
+      return models.indexOf(m) === 0 && !others.some(o => mine.includes(o.prog));
+    }, m})) : [{title: models.map(m=>m.name).join(' + '), sub: models.length>1 ? (models[1].kind==='minor'?'Major + minor, combined':'Double major, combined') : 'Major', filter: ()=>true, m: models[0]}];
+  if(S.mode === 'map'){
+    groups.forEach(g => renderMap(g, models, boards));
+    renderReqs(models); renderPools(models); renderDetail(models, terms);
+    return;
+  }
+  boards.insertAdjacentHTML('beforeend', feasibilityHTML(models, terms));
+  groups.forEach((g, gi) => {
+    const block = document.createElement('div'); block.className = 'board-block';
+    const used = Object.entries(PLAN.place).filter(([c]) => g.filter(c));
+    const total = used.reduce((a,[c]) => a + creditOf(c), 0);
+    const degTerm = g.m.term !== S.termA ? ` · using ${termLabel(g.m.term)} requirements (closest available)` : '';
+    block.innerHTML = `<div class="board-head"><h2>${esc(g.title)}</h2><span class="meta">${esc(g.sub)} · admit ${esc(termLabel(S.termA))} · ${total} SU planned${esc(degTerm)}</span></div>`;
+    const sc = document.createElement('div'); sc.className = 'board-scroll';
+    const board = document.createElement('div'); board.className = 'board';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.classList.add('arrows'); board.appendChild(svg);
+    const cols = [{idx:-2, label:'Completed', regular:true, season:null}, ...terms, {idx:-1, label:'Unplaced', regular:true, season:null}];
+    cols.forEach(t => {
+      const items = used.filter(([,i]) => i === t.idx).map(([c])=>c);
+      if(t.idx < 0 && !items.length) return;
+      if(t.idx >= 0 && t.idx < planStart() && !items.length) return;
+      if(!t.regular && !items.length && !S.summer) return;
+      const col = document.createElement('div'); col.className = 'col' + (t.regular ? '' : ' summer'); col.dataset.idx = t.idx;
+      const cr = items.reduce((a,c)=>a+creditOf(c),0);
+      const reg = t.idx>=0 && t.regular ? `Term ${terms.slice(0,t.idx+1).filter(x=>x.regular).length}` : (t.idx===-1?'Needs a term':t.idx===-2?'Already taken':'Optional');
+      const locked = isLocked(t.idx);
+      if(locked) col.classList.add('locked');
+      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${DONE.size && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
+        (t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
+        (addOpen === t.idx && !locked ? `<div class="add-panel"><input id="addQ" type="search" placeholder="Search code or name" aria-label="Find a course to add to ${esc(t.label)}" autocomplete="off"><div class="add-res"></div></div>` : '');
+      items.sort((a,b) => (a.startsWith('#')-b.startsWith('#')) || a.localeCompare(b)).forEach(code => {
+        const info = courseInfo(code, models);
+        const warns = validate(code, t.idx, terms, PLAN.place);
+        const el = document.createElement('div');
+        el.className = `course ${info.cls}${info.ph?' ph':''}${warns.length?' bad':''}${selected===code?' sel':''}`;
+        el.tabIndex = 0; el.draggable = !locked; el.dataset.code = code; el.setAttribute('role','button');
+        el.setAttribute('aria-label', `${info.code} ${info.name}, ${info.cr} SU credits${warns.length?', has warnings':''}`);
+        const tags = models.length>1 && !info.ph && info.owners && info.owners.length ? `<span class="tags">${info.owners.map(p=>`<i>${esc(D.short[p]||p)}</i>`).join('')}</span>` : '';
+        el.innerHTML = `${warns.length?'<span class="wdot" title="'+esc(warns.join('\n'))+'"></span>':''}<div class="code">${esc(info.code)}</div><div class="nm">${esc(info.name)}</div>${tags}
+          ${locked ? '' : `<button class="rm" aria-label="Remove ${esc(info.code)} from this term" title="Remove from plan">${icon('i-x')}</button>`}
+          ${info.ph ? '' : `<button class="star ${FAV.has(code)?'on':''}" aria-label="${FAV.has(code)?'Unstar':'Star'} ${esc(code)}">${icon(FAV.has(code)?'i-star':'i-star-o')}</button>`}
+          <span class="seasons">${info.ph?'':seasonIcons(code)}</span><span class="cr">${info.cr} SU</span>`;
+        col.appendChild(el);
+      });
+      board.appendChild(col);
+    });
+    sc.appendChild(board); block.appendChild(sc); boards.appendChild(block);
+    restoreScroll();
+    requestAnimationFrame(() => drawArrows(board, svg, terms));
+    if(addOpen != null && board.querySelector('#addQ')){ renderAddResults(addOpen); const inp = board.querySelector('#addQ'); inp.oninput = () => renderAddResults(addOpen); inp.onkeydown = e => { if(e.key === 'Escape'){ addOpen = null; render(); } }; inp.focus({preventScroll:true}); }
+  });
+  renderReqs(models); renderPools(models); renderDetail(models, terms);
+}
+
+// ---------- prerequisite map (layered top-down graph) ----------
+const MAP_VIEW = {};      // per-map pan/zoom state
+const MAP_LAYOUT = {};    // layout cache keyed by node/edge signature
+const NW = 156, NH = 58, RANK_GAP = 74, NODE_GAP = 16, DUMMY_W = 6;
+
+function mapNodes(g, models){
+  const ms = g.m && S.view === 'sep' && models.length > 1 ? [g.m] : models;
+  const set = new Set();
+  ms.forEach(m => {
+    if(S.mapScope === 'all') m.cats.forEach(c => { if(/^(req|core|area)$/.test(c.kind)) c.pool.forEach(x => set.add(x)); });
+    else m.cats.forEach(c => { if(c.kind === 'req') (c.required||[]).forEach(x => set.add(x)); });
+  });
+  Object.keys(PLAN.place).forEach(c => { if(!c.startsWith('#') && g.filter(c) && !ms.some(m => /^(uc|hum)$/.test((m.catOf(c)||{}).kind || ''))) set.add(c); });
+  [...FAV, ...DONE].forEach(c => { if(g.filter(c) && (ms.some(m => m.catOf(c)) || PLAN.place[c] != null)) set.add(c); });
+  // prerequisite closure
+  const stack = [...set];
+  while(stack.length){ const c = stack.pop(); codesIn(preOf(c)).forEach(p => { if(D.courses[p] && !set.has(p)){ set.add(p); stack.push(p); } }); }
+  return [...set].filter(c => D.courses[c] || D.meta[c]);
+}
+function mapEdges(nodes){
+  const ns = new Set(nodes), out = [];
+  nodes.forEach(c => {
+    const walk = (e, inOr) => { if(!e) return; if(e.c){ if(ns.has(e.c) && e.c !== c) out.push({u:e.c, v:c, or:inOr}); return; } (e.and||[]).forEach(x => walk(x, inOr)); (e.or||[]).forEach(x => walk(x, true)); };
+    walk(preOf(c), false);
+  });
+  const seen = new Set();
+  return out.filter(e => { const k = e.u+'>'+e.v; if(seen.has(k)) return false; seen.add(k); return true; });
+}
+function layoutGraph(nodes, edges){
+  const key = nodes.slice().sort().join(',') + '|' + edges.map(e=>e.u+'>'+e.v).sort().join(',');
+  if(MAP_LAYOUT[key]) return MAP_LAYOUT[key];
+  const linked = new Set(); edges.forEach(e => { linked.add(e.u); linked.add(e.v); });
+  const main = nodes.filter(n => linked.has(n)), loose = nodes.filter(n => !linked.has(n)).sort((a,b)=>a.localeCompare(b, undefined, {numeric:true}));
+  const parents = {}, children = {}; main.forEach(n => { parents[n] = []; children[n] = []; });
+  edges.forEach(e => { parents[e.v].push(e.u); children[e.u].push(e.v); });
+  // ranks: longest path from roots, then pull roots down next to their first child
+  const rank = {}; const visiting = new Set();
+  const rk = n => { if(rank[n] != null) return rank[n]; if(visiting.has(n)) return 0; visiting.add(n); const r = parents[n].length ? 1 + Math.max(...parents[n].map(rk)) : 0; visiting.delete(n); return rank[n] = r; };
+  main.forEach(rk);
+  for(let pass = 0; pass < 3; pass++) main.forEach(n => { if(!parents[n].length && children[n].length){ rank[n] = Math.max(rank[n], Math.min(...children[n].map(c => rank[c])) - 1); } });
+  // dummy nodes for long edges
+  const nodeInfo = {}; main.forEach(n => nodeInfo[n] = {id:n, rank:rank[n], dummy:false});
+  const up = {}, down = {}; const addLink = (a,b) => { (down[a] = down[a]||[]).push(b); (up[b] = up[b]||[]).push(a); };
+  const chains = edges.map((e, i) => {
+    const chain = [e.u]; let prev = e.u;
+    for(let r = rank[e.u] + 1; r < rank[e.v]; r++){ const id = `~${i}_${r}`; nodeInfo[id] = {id, rank:r, dummy:true}; addLink(prev, id); chain.push(id); prev = id; }
+    addLink(prev, e.v); chain.push(e.v); return chain;
+  });
+  const R = Math.max(0, ...Object.values(nodeInfo).map(n => n.rank));
+  const layers = Array.from({length:R+1}, () => []);
+  Object.values(nodeInfo).forEach(n => layers[n.rank].push(n.id));
+  layers.forEach(l => l.sort((a,b) => a.localeCompare(b, undefined, {numeric:true})));
+  const idx = {}; const reindex = () => layers.forEach(l => l.forEach((id,i) => idx[id] = i));
+  reindex();
+  const bary = (id, nb) => { const ns = nb[id] || []; return ns.length ? ns.reduce((a,x)=>a+idx[x],0)/ns.length : idx[id]; };
+  for(let it = 0; it < 16; it++){
+    const downPass = it % 2 === 0;
+    const order = downPass ? layers.map((_,i)=>i).slice(1) : layers.map((_,i)=>i).reverse().slice(1);
+    order.forEach(r => { const nb = downPass ? up : down; const b = {}; layers[r].forEach(id => b[id] = bary(id, nb)); layers[r].sort((a,c) => b[a]-b[c]); layers[r].forEach((id,i)=>idx[id]=i); });
+  }
+  // x coordinates
+  const w = id => nodeInfo[id].dummy ? DUMMY_W : NW;
+  const gap = (a,b) => (nodeInfo[a].dummy || nodeInfo[b].dummy) ? 10 : NODE_GAP;
+  const X = {};
+  layers.forEach(l => { let x = 0; l.forEach((id,i) => { if(i) x += w(l[i-1])/2 + gap(l[i-1], id) + w(id)/2; X[id] = x; }); });
+  // closest positions to `desired` that keep order and spacing (isotonic regression, pool-adjacent-violators)
+  const place = (l, desired) => {
+    const n = l.length; if(!n) return;
+    const off = [0]; for(let i=1;i<n;i++) off[i] = off[i-1] + w(l[i-1])/2 + gap(l[i-1], l[i]) + w(l[i])/2;
+    const blocks = [];
+    for(let i=0;i<n;i++){
+      blocks.push({sum: desired[l[i]] - off[i], cnt: 1});
+      while(blocks.length > 1 && blocks[blocks.length-2].sum/blocks[blocks.length-2].cnt > blocks[blocks.length-1].sum/blocks[blocks.length-1].cnt){ const b = blocks.pop(); blocks[blocks.length-1].sum += b.sum; blocks[blocks.length-1].cnt += b.cnt; }
+    }
+    let i = 0; blocks.forEach(b => { const v = b.sum / b.cnt; for(let k=0;k<b.cnt;k++,i++) X[l[i]] = v + off[i]; });
+  };
+  for(let it = 0; it < 10; it++){
+    const downPass = it % 2 === 0; const nb = downPass ? up : down;
+    const order = downPass ? layers.map((_,i)=>i) : layers.map((_,i)=>i).reverse();
+    order.forEach(r => { const desired = {}; layers[r].forEach(id => { const ns = (nb[id]||[]).concat(it > 5 ? ((downPass?down:up)[id]||[]) : []); desired[id] = ns.length ? ns.reduce((a,x)=>a+X[x],0)/ns.length : X[id]; }); place(layers[r], desired); });
+  }
+  let minX = Infinity, maxX = -Infinity; Object.keys(X).forEach(id => { minX = Math.min(minX, X[id]-w(id)/2); maxX = Math.max(maxX, X[id]+w(id)/2); });
+  const pad = 30; Object.keys(X).forEach(id => X[id] = X[id] - minX + pad);
+  const width = (main.length ? maxX - minX : 0) + pad*2;
+  const Y = id => pad + 20 + nodeInfo[id].rank * (NH + RANK_GAP);
+  const pos = {}; main.forEach(n => pos[n] = {x: X[n] - NW/2, y: Y(n)});
+  // orthogonal edge routes through the dummy chain
+  const routes = chains.map((chain, i) => {
+    const pts = chain.map(id => ({x: X[id], y: Y(id), dummy: nodeInfo[id].dummy}));
+    const lane = ((i * 7) % 5 - 2) * 4;
+    let d = `M${pts[0].x},${pts[0].y + NH}`; let cy = pts[0].y + NH;
+    for(let k = 1; k < pts.length; k++){
+      const b = pts[k]; const prevBottom = pts[k-1].dummy ? pts[k-1].y + NH : pts[k-1].y + NH;
+      const mid = prevBottom + RANK_GAP/2 + lane;
+      const endY = b.dummy ? b.y + NH : b.y - 3;
+      d += ` V${mid} H${b.x} V${endY}`; cy = endY;
+    }
+    return {d, u: edges[i].u, v: edges[i].v, or: edges[i].or};
+  });
+  let height = main.length ? pad + 20 + (R+1)*(NH+RANK_GAP) - RANK_GAP + pad : pad;
+  // loose (no links) courses in a grid underneath
+  const loosePos = {}; let looseTop = null;
+  if(loose.length){
+    const cols = Math.max(4, Math.floor((Math.max(width, 900) - pad*2 + NODE_GAP) / (NW + NODE_GAP)));
+    looseTop = height + 30;
+    loose.forEach((n,i) => loosePos[n] = {x: pad + (i % cols) * (NW + NODE_GAP), y: looseTop + 24 + Math.floor(i / cols) * (NH + 18)});
+    height = looseTop + 24 + Math.ceil(loose.length / cols) * (NH + 18) + pad;
+  }
+  const res = {pos: {...pos, ...loosePos}, routes, width: Math.max(width, loose.length ? pad*2 + Math.min(loose.length, Math.max(4, Math.floor((Math.max(width, 900) - pad*2 + NODE_GAP) / (NW + NODE_GAP)))) * (NW + NODE_GAP) : 0), height, looseTop, mainCount: main.length};
+  return MAP_LAYOUT[key] = res;
+}
+function wrapName(name, max = 25){
+  const words = String(name||'').split(/\s+/); const lines = ['']; 
+  words.forEach(wd => { const cur = lines[lines.length-1]; if((cur + ' ' + wd).trim().length > max && cur){ lines.push(wd); } else lines[lines.length-1] = (cur + ' ' + wd).trim(); });
+  if(lines.length > 2){ lines.length = 2; lines[1] = lines[1].slice(0, max-1) + '…'; }
+  return lines;
+}
+function renderMap(g, models, host){
+  const nodes = mapNodes(g, models), edges = mapEdges(nodes);
+  const L = layoutGraph(nodes, edges);
+  const mapKey = planKey() + '|' + g.title + '|' + (S.mapScope||'plan');
+  const block = document.createElement('div'); block.className = 'board-block';
+  const planned = nodes.filter(c => PLAN.place[c] != null && PLAN.place[c] !== -2).length;
+  block.innerHTML = `<div class="board-head"><h2>${esc(g.title)}</h2><span class="meta">${esc(g.sub)} · ${nodes.length} courses, ${planned} in your plan, ${[...DONE].filter(c=>nodes.includes(c)).length} completed</span>
+    <span class="seg" role="group" aria-label="Courses shown on the map" style="margin-left:auto"><button data-scope="plan" aria-pressed="${S.mapScope!=='all'}">My plan</button><button data-scope="all" aria-pressed="${S.mapScope==='all'}">All core &amp; area electives</button></span></div>`;
+  block.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => { S.mapScope = b.dataset.scope; saveUI(); render(); });
+  const wrap = document.createElement('div'); wrap.className = 'map-wrap';
+  const NS = 'http://www.w3.org/2000/svg';
+  // relations of the selected course
+  let rel = null, anc = new Set(), desc = new Set();
+  if(selected && L.pos[selected]){
+    const par = {}, chi = {}; edges.forEach(e => { (par[e.v] = par[e.v]||[]).push(e.u); (chi[e.u] = chi[e.u]||[]).push(e.v); });
+    const walk = (n, m, set) => (m[n]||[]).forEach(x => { if(!set.has(x)){ set.add(x); walk(x, m, set); } });
+    walk(selected, par, anc); walk(selected, chi, desc);
+    rel = new Set([selected, ...anc, ...desc]);
+  }
+  let svg = `<svg class="map${rel?' focus':''}" xmlns="${NS}" role="img" aria-label="Prerequisite map for ${esc(g.title)}">
+    <defs><marker id="ah-and" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9z" style="fill:var(--edge)"/></marker>
+    <marker id="ah-or" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9z" style="fill:var(--or)"/></marker>
+    <marker id="ah-hl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9z" style="fill:var(--accent)"/></marker></defs><g class="vp">`;
+  L.routes.forEach(r => {
+    const hl = rel && ((r.v === selected || anc.has(r.v)) && anc.has(r.u) || (r.u === selected || desc.has(r.u)) && desc.has(r.v));
+    svg += `<path class="edge${r.or?' or':''}${hl?' hl':''}" d="${r.d}" marker-end="url(#${hl?'ah-hl':r.or?'ah-or':'ah-and'})"/>`;
+  });
+  if(L.looseTop != null) svg += `<text class="group" x="30" y="${L.looseTop + 10}">No prerequisite links within this map</text>`;
+  nodes.forEach(c => {
+    const p = L.pos[c]; if(!p) return;
+    const info = courseInfo(c, models);
+    const inPlan = PLAN.place[c] != null;
+    const lines = wrapName(info.name || (D.meta[c]||{}).n);
+    const ss = seasonsOf(c); const icons = ss ? ['F','S','U'].filter(x=>ss.has(x)) : [];
+    svg += `<g class="node ${info.cls}${inPlan?'':' out'}${selected===c?' sel':''}${rel&&rel.has(c)?' rel':''}" data-code="${esc(c)}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(c)} ${esc(info.name)}">
+      <title>${esc(c)} ${esc(info.name)}${(D.courses[c]||{}).pre ? '\nPrerequisite: ' + esc(exprText(preOf(c))) : ''}</title>
+      <rect class="box" width="${NW}" height="${NH}" rx="10" style="fill:var(--cbg,var(--c-other))"/>
+      <text class="code" x="9" y="16">${esc(c)}</text>
+      ${lines.map((ln,i)=>`<text class="nm" x="9" y="${29 + i*12}">${esc(ln)}</text>`).join('')}
+      ${icons.map((x,i)=>`<use href="#${SEASON_ICON[x]}" x="${8 + i*14}" y="${NH-14}" width="11" height="11"/>`).join('')}
+      <text class="cr" x="${NW-8}" y="${NH-5}" text-anchor="end">${info.cr} SU</text>
+      ${FAV.has(c) ? `<use href="#i-star" x="${NW-18}" y="5" width="12" height="12" style="fill:var(--want)"/>` : ''}
+      ${DONE.has(c) ? `<line class="slash done" x1="${NW*0.18}" y1="${NH+6}" x2="${NW*0.62}" y2="-6"/>` : ''}
+      ${FAV.has(c) && !DONE.has(c) ? `<line class="slash want" x1="${NW*0.38}" y1="${NH+6}" x2="${NW*0.82}" y2="-6"/>` : ''}
+    </g>`;
+  });
+  svg += `</g></svg>`;
+  wrap.innerHTML = svg + `<div class="map-tools-legend" hidden><div class="row"><i></i>Prerequisite (and)</div><div class="row"><i class="or"></i>Alternative (or)</div>
+    <div class="row"><b class="slash" style="background:var(--done)"></b>Completed</div><div class="row"><b class="slash" style="background:var(--want)"></b>Wanted (starred)</div>
+    <div class="row">Dashed box: not in your plan</div><div class="row">Double-click: mark completed</div></div>
+    <div class="map-tools"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Fit to screen">⤢</button></div>`;
+  block.insertAdjacentHTML('beforeend', `<div class="map-legend"><span class="row"><i></i>Prerequisite (and)</span><span class="row"><i class="or"></i>Alternative (or)</span><span class="row"><b class="slash" style="background:var(--done)"></b>Completed</span><span class="row"><b class="slash" style="background:var(--want)"></b>Wanted (starred)</span><span class="row">Dashed box: not in your plan</span><span class="row">Double-click a box: mark completed</span></div>`);
+  block.appendChild(wrap); host.appendChild(block);
+  const svgEl = wrap.querySelector('svg');
+  const fit = (all) => { const r = wrap.getBoundingClientRect(); let k = Math.min(r.width / L.width, r.height / L.height, 1.1);
+    if(!all && k < 0.62){ k = 0.62; MAP_VIEW[mapKey] = {k, x: 0, y: -10}; return; }
+    MAP_VIEW[mapKey] = {k, x: (L.width - r.width/k)/2, y: (L.height - r.height/k)/2}; };
+  const apply = () => { const r = wrap.getBoundingClientRect(); const v = MAP_VIEW[mapKey]; svgEl.setAttribute('viewBox', `${v.x} ${v.y} ${r.width / v.k} ${r.height / v.k}`); };
+  if(!MAP_VIEW[mapKey]) fit();
+  apply();
+  const zoomAt = (f, cx, cy) => { const r = wrap.getBoundingClientRect(); const v = MAP_VIEW[mapKey]; const px = v.x + (cx - r.left)/v.k, py = v.y + (cy - r.top)/v.k; v.k = Math.max(0.15, Math.min(3, v.k * f)); v.x = px - (cx - r.left)/v.k; v.y = py - (cy - r.top)/v.k; apply(); };
+  wrap.addEventListener('wheel', ev => { ev.preventDefault(); zoomAt(Math.exp(-ev.deltaY * 0.0015), ev.clientX, ev.clientY); }, {passive:false});
+  wrap.querySelector('.map-tools').addEventListener('click', ev => { const z = ev.target.closest('[data-z]')?.dataset.z; if(!z) return; ev.stopPropagation(); const r = wrap.getBoundingClientRect(); if(z==='fit'){ fit(true); apply(); } else zoomAt(z==='in'?1.25:0.8, r.left + r.width/2, r.top + r.height/2); });
+  let drag = null;
+  wrap.addEventListener('pointerdown', ev => { if(ev.target.closest('.map-tools')) return; drag = {x: ev.clientX, y: ev.clientY, moved: false, id: ev.pointerId}; });
+  wrap.addEventListener('pointermove', ev => { if(!drag || drag.id !== ev.pointerId) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if(!drag.moved && Math.hypot(dx,dy) < 4) return; if(!drag.moved){ drag.moved = true; wrap.setPointerCapture(ev.pointerId); wrap.classList.add('panning'); } const v = MAP_VIEW[mapKey]; v.x -= dx / v.k; v.y -= dy / v.k; drag.x = ev.clientX; drag.y = ev.clientY; apply(); });
+  wrap.addEventListener('pointerup', ev => { if(!drag) return; const moved = drag.moved; drag = null; wrap.classList.remove('panning'); if(moved) return; const n = ev.target.closest && ev.target.closest('.node'); if(n){ selected = selected === n.dataset.code ? null : n.dataset.code; render(); } else if(selected){ selected = null; render(); } });
+  wrap.addEventListener('dblclick', ev => { const n = ev.target.closest('.node'); if(!n) return; selected = n.dataset.code; toggleDone(n.dataset.code); render(); });
+  wrap.addEventListener('keydown', ev => { const n = ev.target.closest && ev.target.closest('.node'); if(n && (ev.key==='Enter'||ev.key===' ')){ ev.preventDefault(); selected = n.dataset.code; render(); } });
+}
+
+const fmt = v => Math.round(v * 10) / 10;
+function feasibilityHTML(models, terms){
+  const issues = [];
+  const entries = Object.entries(PLAN.place);
+  const last = terms[terms.length-1];
+  const unplaced = entries.filter(([,i]) => i === -1).map(([c]) => c.startsWith('#') ? courseInfo(c, models).code : c);
+  if(unplaced.length) issues.push(`${unplaced.length} course${unplaced.length>1?'s do':' does'} not fit before ${last.label}: ${unplaced.slice(0,6).join(', ')}${unplaced.length>6?'…':''}`);
+  const over = terms.filter(t => { const cr = entries.filter(([,i]) => i === t.idx).reduce((a,[c]) => a + creditOf(c), 0); return cr > (t.regular ? S.maxCr : 7); });
+  if(over.length) issues.push(`Over the ${S.maxCr} SU limit in ${over.map(t=>t.label).join(', ')}`);
+  let bad = 0; entries.forEach(([c,i]) => { if(validate(c, i, terms, PLAN.place).length) bad++; });
+  if(bad) issues.push(`${bad} course${bad>1?'s break':' breaks'} a prerequisite or season rule (red dashed boxes)`);
+  // longest prerequisite chain among planned courses vs remaining regular terms
+  const inPlan = entries.filter(([c,i]) => !c.startsWith('#') && i !== -2 && !DONE.has(c)).map(([c]) => c);
+  const set = new Set(inPlan); const memo = {};
+  const depth = c => { if(memo[c] != null) return memo[c]; memo[c] = 1; const d = 1 + Math.max(0, ...[...codesIn(preOf(c))].filter(p => set.has(p)).map(depth)); return memo[c] = d; };
+  const chain = Math.max(0, ...inPlan.map(depth));
+  const nReg = terms.filter(t => t.regular && t.idx >= planStart()).length;
+  if(chain > nReg) issues.push(`The longest prerequisite chain needs ${chain} terms, but only ${nReg} regular terms are left`);
+  const codes = Object.keys(PLAN.place);
+  models.forEach(m => evalProgram(m, codes, models).forEach(r => { if(!r.ok) issues.push(`${models.length>1 ? (D.short[m.prog]||m.prog)+' ' : ''}${r.name}: ${fmt(r.have)}/${fmt(r.need)} ${r.unit}`); }));
+  const remaining = entries.filter(([c,i]) => i !== -2 && !DONE.has(c)).reduce((a,[c]) => a + creditOf(c), 0);
+  const avg = remaining / Math.max(1, nReg);
+  const head = `${remaining} SU over ${nReg} regular terms${S.summer ? ' plus summers' : ''}, about ${avg.toFixed(1)} SU per term, graduating ${last.label}`;
+  if(!issues.length) return `<div class="feas ok" role="status"><span><b>Doable.</b> ${esc(head)}.</span></div>`;
+  const hint = unplaced.length || chain > nReg || issues.length ? ' Generate the plan again to add elective slots, pick a later graduation term, raise Max SU / term, or turn on summer terms.' : '';
+  return `<div class="feas bad" role="alert"><span><b>Not doable as planned.</b> ${esc(head)}.${esc(hint)}</span><ul>${issues.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+}
+function drawArrows(board, svg, terms){
+  svg.innerHTML = '';
+  if(!S.arrows) return;
+  const br = board.getBoundingClientRect();
+  svg.setAttribute('width', board.scrollWidth); svg.setAttribute('height', board.scrollHeight);
+  const pos = {}; board.querySelectorAll('.course').forEach(el => { const r = el.getBoundingClientRect(); pos[el.dataset.code] = {x1:r.left-br.left, x2:r.right-br.left, y:r.top-br.top + r.height/2}; });
+  const rel = selected ? new Set([selected, ...codesIn(preOf(selected))]) : null;
+  Object.keys(pos).forEach(c => {
+    codesIn(preOf(c)).forEach(p => {
+      if(!pos[p]) return;
+      const a = pos[p], b = pos[c];
+      const bad = (PLAN.place[p] ?? -1) >= (PLAN.place[c] ?? -1);
+      const x1 = bad ? a.x1 : a.x2, x2 = b.x1, dx = Math.max(30, Math.abs(x2-x1)/2);
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d', `M${x1},${a.y} C${x1+dx},${a.y} ${x2-dx},${b.y} ${x2},${b.y}`);
+      if(rel && (c===selected || p===selected)) path.classList.add('hl');
+      if(bad) path.classList.add('bad');
+      svg.appendChild(path);
+    });
+  });
+}
+
+function renderReqs(models){
+  const codes = Object.keys(PLAN.place); let html = '';
+  models.forEach(m => {
+    html += `<div class="note" style="margin:4px 0 6px;font-weight:600;color:var(--fg)">${esc(m.name)}${m.kind==='minor'?' (minor)':m.kind==='dm'?' (double major)':''}</div>`;
+    evalProgram(m, codes, models).forEach(r => {
+      const frac = r.need ? r.have / r.need : 1;
+      html += `<div class="req-row ${r.cls}"><span>${esc(r.name)}${r.ok?'':' <b style="color:var(--warn)">·</b>'}</span><span class="num">${fmt(r.have)}/${fmt(r.need)} ${r.unit}</span><div class="bar"><i style="width:${Math.min(100, Math.round(frac*100))}%"></i></div>${r.note ? `<span class="note" style="grid-column:1/-1">${esc(r.note)}</span>` : ''}</div>`;
+    });
+  });
+  $('#reqs').innerHTML = html;
+}
+
+let poolFilter = null;
+function renderPools(models){
+  const tabs = $('#poolTabs');
+  const list = [{id:'fav', name:'Starred'}];
+  models.forEach(m => m.cats.forEach(c => { if(c.pool.size) list.push({id: m.prog+':'+c.id, name: (models.length>1? (D.short[m.prog]||m.prog)+' · ' : '') + c.name, m, c}); }));
+  if(!poolFilter || !list.find(x=>x.id===poolFilter)) poolFilter = list[1] ? list.find(x=>x.c && x.c.kind==='core')?.id || list[1].id : 'fav';
+  tabs.innerHTML = list.map(x => `<button aria-pressed="${x.id===poolFilter}" data-pool="${esc(x.id)}">${esc(x.name)}</button>`).join('');
+  const cur = list.find(x=>x.id===poolFilter);
+  const q = $('#q').value.trim().toLowerCase();
+  let codes = cur.id==='fav' ? [...FAV] : [...cur.c.pool];
+  if(q){ const all = new Set(); models.forEach(m=>m.cats.forEach(c=>c.pool.forEach(x=>all.add(x)))); Object.keys(D.courses).forEach(x=>all.add(x)); codes = [...all].filter(c => c.toLowerCase().includes(q) || (D.courses[c]?.n||D.meta[c]?.n||'').toLowerCase().includes(q)); }
+  codes.sort((a,b)=>a.localeCompare(b, undefined, {numeric:true}));
+  $('#poolList').innerHTML = codes.slice(0, 400).map(c => {
+    const n = D.courses[c]?.n || D.meta[c]?.n || '';
+    const inPlan = c in PLAN.place;
+    return `<div class="pool-item" data-code="${esc(c)}"><button class="icon-btn ${FAV.has(c)?'on':''}" data-act="star" aria-label="Star ${esc(c)}">${icon(FAV.has(c)?'i-star':'i-star-o')}</button>
+      <span class="nm" title="${esc(n)}"><span class="code">${esc(c)}</span> ${esc(n)}</span><span class="seasons">${seasonIcons(c)}</span>
+      <button class="icon-btn" data-act="${inPlan?'remove':'add'}" aria-label="${inPlan?'Remove from':'Add to'} plan">${icon(inPlan?'i-minus':'i-plus')}</button></div>`;
+  }).join('') || `<p class="empty">${cur.id==='fav' ? 'No starred courses yet. Star courses in a pool or on the flowchart.' : 'No courses match.'}</p>`;
+}
+
+function renderDetail(models, terms){
+  const box = $('#detail');
+  if(!selected){ return; }
+  const code = selected;
+  if(code.startsWith('#')){ const info = courseInfo(code, models); box.innerHTML = `<h3>${esc(info.code)}</h3><p>${esc(info.name)}. Star courses in the matching pool and generate the plan again to replace this slot with a real course.</p>`; return; }
+  const c = D.courses[code] || {}; const meta = D.meta[code] || {};
+  const e = preOf(code);
+  const chips = s => s ? s.replace(/[A-Z]{2,5} ?\d{3,4}[A-Z]?/g, m => `<span class="chip" data-goto="${esc(m.replace(/^([A-Z]+) ?/,'$1 '))}">${esc(m)}</span>`) : '';
+  const unlocks = Object.keys(D.courses).filter(x => codesIn(preOf(x)).has(code)).slice(0, 30);
+  const years = []; (c.o||[]).forEach(t => { const y = +t.slice(1); if(!years.includes(y)) years.push(y); }); years.sort((a,b)=>b-a);
+  const has = new Set(c.o||[]);
+  const grid = years.slice(0,7).map(y => `<span class="y">${y}-${y+1}</span>` + ['F','S','U'].map(s => `<span class="${has.has(s+y)?'on':''}">${has.has(s+y)?SEASON_NAME[s]:'·'}</span>`).join('')).join('');
+  const idx = PLAN.place[code];
+  const warns = idx != null ? validate(code, idx, terms, PLAN.place) : [];
+  const opts = terms.map(t => `<option value="${t.idx}" ${t.idx===idx?'selected':''}>${esc(t.label)}</option>`).join('');
+  box.innerHTML = `<h3><span style="font-family:var(--f-mono)">${esc(code)}</span> ${esc(c.n || meta.n || '')}</h3>
+    ${warns.length ? `<ul class="warnings">${warns.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    <dl>
+      <dt>Credits</dt><dd>${esc(c.su || meta.s || '?')} SU · ${esc(c.ectsText || (meta.e ? meta.e+' ECTS' : '?'))}</dd>
+      <dt>Prerequisite</dt><dd>${e ? chips(exprText(e)) : 'None listed'}</dd>
+      ${c.co ? `<dt>Corequisite</dt><dd>${chips(c.co)}</dd>` : ''}
+      ${c.gen ? `<dt>Notes</dt><dd>${esc(c.gen)}</dd>` : ''}
+      <dt>Unlocks</dt><dd>${unlocks.length ? unlocks.map(u=>`<span class="chip" data-goto="${esc(u)}">${esc(u)}</span>`).join('') : '—'}</dd>
+      <dt>Term</dt><dd><select id="moveSel" aria-label="Move to term">${idx==null?'<option value="">Not in plan</option>':''}${opts}<option value="-1" ${idx===-1?'selected':''}>Unplaced</option>${idx===-2?'<option value="-2" selected>Completed</option>':''}</select></dd>
+    </dl>
+    <div class="note">Offering history (last years)</div><div class="offer-grid">${grid || '<span class="y">No offering data</span>'}</div>
+    ${c.d ? `<p>${esc(c.d)}${c.d.length>=340?'…':''}</p>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn" id="dStar">${FAV.has(code)?'Unstar':'Star'}</button>
+      <button class="btn" id="dDone">${DONE.has(code)?'Not completed':'Mark completed'}</button>
+      <button class="btn" id="dToggle">${idx!=null?'Remove from plan':'Add to plan'}</button>
+      <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.sabanciuniv.edu/en/prospective-students/degree-detail?sabanci_www.p_get_courses?levl_code=UG&subj_code=${encodeURIComponent(code.split(' ')[0])}&crse_numb=${encodeURIComponent(code.split(' ')[1]||'')}&lang=eng">Official page</a>
+    </div>`;
+}
+
+// ---------- interactions ----------
+function toggleFav(code){ FAV.has(code) ? FAV.delete(code) : FAV.add(code); store.set('fav', [...FAV]); }
+function toggleDone(code){
+  if(DONE.has(code)){ DONE.delete(code); if(PLAN.place[code] === -2) delete PLAN.place[code]; store.set('done', [...DONE]); addToPlan(code); }
+  else { DONE.add(code); const i = PLAN.place[code]; if(!(i >= 0 && i < curIdx())) PLAN.place[code] = -2; store.set('done', [...DONE]); savePlan(); }
+}
+function addToPlan(code){
+  const {terms} = ensurePlan(false);
+  // earliest term after its prerequisites and in an offered season
+  const s = seasonsOf(code); const e = preOf(code);
+  let target = -1;
+  for(const t of terms){ if(!t.regular && !S.summer) continue; if(isLocked(t.idx)) continue; if(s && !s.has(t.season)) continue; if(evalExpr(e, x => PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && PLAN.place[x] < t.idx)){ target = t.idx; break; } }
+  PLAN.place[code] = target; savePlan();
+  toast(target>=0 ? `${code} added to ${terms[target].label}` : `${code} added to Unplaced`);
+}
+document.addEventListener('click', ev => {
+  const at = ev.target.closest('[data-addterm]');
+  if(at){ const i = +at.dataset.addterm; addOpen = addOpen === i ? null : i; render(); return; }
+  const lk = ev.target.closest('[data-lock]');
+  if(lk){ const i = +lk.dataset.lock; PLAN.locked = PLAN.locked || []; if(PLAN.locked.includes(i)) PLAN.locked = PLAN.locked.filter(x => x !== i); else { PLAN.locked.push(i); if(addOpen === i) addOpen = null; } savePlan(); render(); toast(PLAN.locked.includes(i) ? 'Term locked. Generate plan will keep it as is.' : 'Term unlocked'); return; }
+  const ac = ev.target.closest('[data-addcode]');
+  if(ac){ const c = ac.dataset.addcode; PLAN.place[c] = addOpen; savePlan(); selected = c; const {terms} = ensurePlan(false); toast(`${c} added to ${terms[addOpen].label}`); render(); return; }
+  if(ev.target.closest('.add-panel')) return;
+  const rm = ev.target.closest('.course .rm');
+  if(rm){ ev.stopPropagation(); const c = rm.closest('.course').dataset.code; delete PLAN.place[c]; if(DONE.has(c)){ DONE.delete(c); store.set('done', [...DONE]); } savePlan(); if(selected === c) selected = null; toast(`${c.startsWith('#') ? 'Placeholder' : c} removed`); render(); return; }
+  const star = ev.target.closest('.course .star');
+  if(star){ ev.stopPropagation(); toggleFav(star.closest('.course').dataset.code); render(); return; }
+  const card = ev.target.closest('.course');
+  if(card){ selected = selected === card.dataset.code ? null : card.dataset.code; render(); return; }
+  const pi = ev.target.closest('.pool-item');
+  if(pi){ const code = pi.dataset.code; const act = ev.target.closest('[data-act]')?.dataset.act;
+    if(act==='star'){ toggleFav(code); }
+    else if(act==='add'){ addToPlan(code); }
+    else if(act==='remove'){ delete PLAN.place[code]; savePlan(); }
+    else { selected = code; }
+    render(); return; }
+  const tab = ev.target.closest('[data-pool]'); if(tab){ poolFilter = tab.dataset.pool; S.pool = poolFilter; render(); return; }
+  const go = ev.target.closest('[data-goto]'); if(go){ selected = go.dataset.goto; render(); document.querySelector(`.course[data-code="${CSS.escape(selected)}"]`)?.scrollIntoView({block:'nearest', inline:'center', behavior:'smooth'}); return; }
+  if(ev.target.id==='dStar'){ toggleFav(selected); render(); return; }
+  if(ev.target.id==='dDone'){ toggleDone(selected); render(); return; }
+  if(ev.target.id==='dToggle'){ if(selected in PLAN.place){ delete PLAN.place[selected]; savePlan(); } else addToPlan(selected); render(); return; }
+});
+document.addEventListener('keydown', ev => { if((ev.key==='Enter'||ev.key===' ') && ev.target.classList?.contains('course')){ ev.preventDefault(); ev.target.click(); } });
+document.addEventListener('change', ev => { if(ev.target.id==='moveSel' && selected){ const v = ev.target.value; if(v==='') return; if(isLocked(+v) || isLocked(PLAN.place[selected])){ toast('Unlock the term first'); render(); return; } PLAN.place[selected] = +v; savePlan(); render(); } });
+// drag & drop
+let dragCode = null;
+document.addEventListener('dragstart', ev => { const c = ev.target.closest?.('.course'); if(!c) return; dragCode = c.dataset.code; ev.dataTransfer.effectAllowed='move'; try{ ev.dataTransfer.setData('text/plain', dragCode); }catch(e){} });
+document.addEventListener('dragover', ev => { const col = ev.target.closest?.('.col'); if(!col || !dragCode) return; ev.preventDefault(); document.querySelectorAll('.col.drop').forEach(x=>x!==col&&x.classList.remove('drop')); col.classList.add('drop'); });
+document.addEventListener('dragleave', ev => { const col = ev.target.closest?.('.col'); if(col && !col.contains(ev.relatedTarget)) col.classList.remove('drop'); });
+document.addEventListener('drop', ev => { const col = ev.target.closest?.('.col'); if(!col || !dragCode) return; ev.preventDefault(); if(isLocked(+col.dataset.idx) || isLocked(PLAN.place[dragCode])){ toast('Unlock the term first'); dragCode = null; render(); return; } PLAN.place[dragCode] = +col.dataset.idx; savePlan(); selected = dragCode; dragCode = null; render(); });
+document.addEventListener('dragend', () => { dragCode = null; document.querySelectorAll('.col.drop').forEach(x=>x.classList.remove('drop')); });
+
+function saveUI(){ store.set('ui', S); }
+// A plan sent by an AI assistant through the MCP server arrives as #import=<base64url JSON>.
+function importFromHash(){
+  const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)/); if(!m) return;
+  try{
+    const b = atob(m[1].replace(/-/g,'+').replace(/_/g,'/'));
+    const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, ch => ch.charCodeAt(0))));
+    Object.assign(S, j.ui || {}); saveUI();
+    if(j.done){ DONE = new Set(j.done); store.set('done', [...DONE]); }
+    if(j.fav){ FAV = new Set(j.fav); store.set('fav', [...FAV]); }
+    if(j.place) store.set('plan:'+planKey(), {place: j.place, summer: S.summer, nReg: j.nReg, locked: j.locked || [], key: planKey()});
+    history.replaceState(null, '', location.pathname + location.search);
+    setTimeout(() => toast('Plan opened from your AI assistant'), 400);
+  }catch(e){ setTimeout(() => toast('Could not read the plan in this link'), 400); }
+}
+function syncControls(){
+  $('#progBField').hidden = S.second === 'none';
+  $('#viewField').hidden = S.second === 'none' || S.mode !== 'map';
+  $('#mCols').setAttribute('aria-pressed', S.mode!=='map'); $('#mMap').setAttribute('aria-pressed', S.mode==='map');
+  $('#vSep').setAttribute('aria-pressed', S.view==='sep'); $('#vComb').setAttribute('aria-pressed', S.view==='comb');
+}
+function bindControls(){
+  const progs = Object.keys(D.programs);
+  const opt = p => `<option value="${p}">${esc(D.programs[p])}</option>`;
+  $('#progA').innerHTML = progs.map(opt).join('');
+  const fillB = () => {
+    const list = S.second === 'minor' ? Object.keys(D.minors) : progs.filter(p => p !== S.progA);
+    $('#progB').innerHTML = list.map(p => `<option value="${p}">${esc(D.programs[p] || D.minors[p])}</option>`).join('');
+    if(!list.includes(S.progB)) S.progB = list[0];
+    $('#progB').value = S.progB;
+  };
+  const admitTermsOf = p => D.terms.filter(t => D.degrees[p+'_'+t.code]);
+  const fillTerms = () => { const ts = admitTermsOf(S.progA); if(!ts.find(t=>t.code===S.termA)) S.termA = (ts.find(t=>t.code===D.defaultTerm) || ts[ts.length-1]).code; $('#termA').innerHTML = ts.slice().reverse().map(t=>`<option value="${t.code}">${esc(t.label)}</option>`).join(''); $('#termA').value = S.termA; };
+  if(!progs.includes(S.progA)) S.progA = progs[0];
+  D.minors = D.minors || {};
+  $('#progA').value = S.progA; fillB(); $('#secondType').value = S.second; $('#maxCr').value = S.maxCr; $('#useSummer').checked = S.summer; $('#showArrows').checked = S.arrows; $('#intl').checked = !!S.intl;
+  fillTerms(); syncControls();
+  const onChange = () => { saveUI(); syncControls(); selected = null; render(); };
+  $('#progA').onchange = e => { S.progA = e.target.value; fillB(); fillTerms(); onChange(); };
+  $('#termA').onchange = e => { S.termA = e.target.value; onChange(); };
+  $('#secondType').onchange = e => { S.second = e.target.value; fillB(); onChange(); };
+  $('#progB').onchange = e => { S.progB = e.target.value; onChange(); };
+  $('#mCols').onclick = () => { S.mode='cols'; saveUI(); syncControls(); render(); };
+  $('#mMap').onclick = () => { S.mode='map'; saveUI(); syncControls(); render(); };
+  $('#vSep').onclick = () => { S.view='sep'; onChange(); };
+  $('#vComb').onclick = () => { S.view='comb'; onChange(); };
+  const fillGrad = () => {
+    const def = S.second === 'dm' ? 10 : 8;
+    const opts = []; for(let n = 4; n <= 14; n++){ const ts = termSeq(S.termA, n, false); opts.push(`<option value="${n}">${esc(ts[ts.length-1].label)} · ${n} terms${n===def?' (standard)':''}</option>`); }
+    $('#gradN').innerHTML = opts.join(''); $('#gradN').value = S.gradN || def;
+  };
+  fillGrad();
+  const fillCur = () => { const ts = termSeq(S.termA, 14, false); $('#curN').innerHTML = ts.map((t,i) => `<option value="${i}">${esc(t.label)} · term ${i+1}</option>`).join(''); $('#curN').value = curN(); };
+  fillCur();
+  $('#termA').addEventListener('change', () => { S.curN = null; fillCur(); });
+  $('#curN').onchange = e => { S.curN = +e.target.value; saveUI(); ensurePlan(true); render(); };
+  $('#pastDone').onclick = () => {
+    const ci = curIdx(); let n = 0; PLAN.locked = PLAN.locked || [];
+    Object.entries(PLAN.place).forEach(([c,i]) => { if(i >= 0 && i < ci && !c.startsWith('#')){ if(!DONE.has(c)){ DONE.add(c); n++; } } });
+    termsFor(PLAN.nReg).forEach(t => { if(t.idx <= ci && !PLAN.locked.includes(t.idx)) PLAN.locked.push(t.idx); });
+    store.set('done', [...DONE]); savePlan(); render();
+    toast(n ? `${n} course${n>1?'s':''} marked completed; earlier terms locked, current term kept as in progress` : 'No courses before the current term');
+  };
+  $('#gradN').onchange = e => { S.gradN = +e.target.value; saveUI(); ensurePlan(true); render(); };
+  $('#termA').addEventListener('change', fillGrad); $('#secondType').addEventListener('change', fillGrad);
+  $('#maxCr').onchange = e => { S.maxCr = Math.max(9, Math.min(30, +e.target.value||19)); saveUI(); };
+  $('#useSummer').onchange = e => { S.summer = e.target.checked; saveUI(); ensurePlan(true); render(); };
+  $('#intl').onchange = e => { S.intl = e.target.checked; saveUI(); ensurePlan(true); render(); };
+  $('#showArrows').onchange = e => { S.arrows = e.target.checked; saveUI(); render(); };
+  $('#genBtn').onclick = () => { ensurePlan(true); selected = null; render(); toast('Plan generated from required and starred courses'); };
+  $('#resetBtn').onclick = () => { ensurePlan(true); render(); toast('Edits cleared'); };
+  $('#q').oninput = () => { const {models} = ensurePlan(false); renderPools(models); };
+  window.addEventListener('resize', () => { clearTimeout(bindControls._r); bindControls._r = setTimeout(render, 150); });
+  $('#legend').innerHTML = Object.entries(CAT_SHORT).filter(([k])=>k!=='cat-other').map(([k,v])=>`<span class="${k}"><span class="sw"></span>${v}</span>`).join('') +
+    `<span>${icon('i-fall')}Fall</span><span>${icon('i-spring')}Spring</span><span>${icon('i-summer')}Summer</span><span class="note">Icons show seasons offered since ${D.recentFrom+2000}-${D.recentFrom+2001}. Dashed red border: prerequisite or season problem.</span>`;
+}
+
+(window.__SU_DATA ? Promise.resolve(window.__SU_DATA) : fetch('data.json').then(r => r.json())).then(data => {
+  D = data;
+  $('#dataStamp').textContent = `Sabancı University · data scraped ${D.scrapedAt}`;
+  importFromHash();
+  bindControls(); render();
+}).catch(err => { $('#boards').innerHTML = `<p class="empty">Could not load course data (${esc(err.message)}). Reload the page to try again.</p>`; });
+})();
+</script>
