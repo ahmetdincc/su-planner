@@ -15,8 +15,8 @@ const VERSION = '1.0.0';
 const args = process.argv.slice(2);
 const HTTP_PORT = +process.env.PORT || (args.includes('--port') ? +args[args.indexOf('--port') + 1] : 8787);
 const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${HTTP_PORT}`).replace(/\/$/, '');
-// Where plan links open: the website (GitHub Pages) if SITE_URL is set, else this server.
-const SITE_URL = (process.env.SITE_URL || PUBLIC_URL).replace(/\/$/, '');
+// Where plan links open: the website on GitHub Pages (override with SITE_URL).
+const SITE_URL = (process.env.SITE_URL || 'https://ahmetdincc.github.io/su-planner').replace(/\/$/, '');
 const log = (...a) => process.stderr.write('[su-planner] ' + a.join(' ') + '\n');
 
 // ---------- load data + engine ----------
@@ -35,7 +35,7 @@ function loadEngine(){
     setData(d){ D = d; }, setState(o){ S = Object.assign({progA:'BSCS', termA:null, second:'none', progB:'BSEE', maxCr:19, summer:false, intl:false, curN:null, gradN:null}, o); },
     setDone(a){ DONE = new Set(a || []); }, setFav(a){ FAV = new Set(a || []); }, setModels(m){ CUR_MODELS = m; },
     currentModels, termsFor, termSeq, balancedPlan, evalProgram, validate, courseInfo, preOf, exprText, codesIn, seasonsOf,
-    creditOf, curIdx, planStart, programModel, nearestDegree, countsIn, termLabel, isInternship
+    creditOf, curIdx, planStart, programModel, isMainCourse, nearestDegree, countsIn, termLabel, isInternship
   };`;
   const sandbox = { console: { log(){}, warn(){}, error(){} }, localStorage: undefined, document: undefined, window: {}, setTimeout, clearTimeout, TextDecoder };
   vm.createContext(sandbox);
@@ -79,12 +79,18 @@ function setup(a){
   if(a.current_term){ const c = termCode(a.current_term); const i = regs.findIndex(t => `${t.year}${t.season === 'F' ? '01' : '02'}` === c); if(i < 0) fail(`current_term ${a.current_term} is not a fall/spring term on or after the admit term ${E.termLabel(termA)}.`); curN = i; }
   let gradN = null;
   if(a.graduate_by){ const c = termCode(a.graduate_by); const i = regs.findIndex(t => `${t.year}${t.season === 'F' ? '01' : '02'}` === c); if(i < 0) fail(`graduate_by ${a.graduate_by} is not a fall/spring term after the admit term.`); gradN = i + 1; }
-  const S = {progA, termA, second, progB: progB || 'BSEE', maxCr: +a.max_su_per_term || 19, summer: !!a.summer_terms, intl: !!a.international_student, curN, gradN};
+  let mainBy = null;
+  if(a.finish_main_by){ const c = termCode(a.finish_main_by); const i = regs.findIndex(t => `${t.year}${t.season === 'F' ? '01' : '02'}` === c); if(i < 0) fail(`finish_main_by ${a.finish_main_by} is not a fall/spring term after the admit term.`); mainBy = i + 1; }
+  const S = {progA, termA, second, progB: progB || 'BSEE', maxCr: +a.max_su_per_term || 19, summer: !!a.summer_terms, intl: !!a.international_student, curN, gradN, mainBy, fromCur: curN != null};
+  const readAs = {admit_term: E.termLabel(termA)};
+  if(curN != null) readAs.current_term = regs[curN].label + ` (term ${curN + 1})`;
+  if(gradN) readAs.graduate_by = regs[gradN - 1].label + ` (term ${gradN})`;
+  if(mainBy) readAs.finish_main_by = regs[mainBy - 1].label + ` (term ${mainBy})`;
   E.setState(S);
   E.setDone((a.completed || []).map(normCode));
   E.setFav((a.starred || []).map(normCode));
   const models = E.currentModels(); E.setModels(models);
-  return {S, models};
+  return {S, models, readAs};
 }
 const termName = (terms, i) => i === -2 ? 'Completed' : i === -1 ? 'Unplaced' : (terms[i] ? terms[i].label : 'term ' + i);
 
@@ -116,13 +122,19 @@ function planReport(S, models, terms, place, opts = {}){
   if(warnings.length) issues.push(`${warnings.length} course(s) break a prerequisite, season or credit rule (see warnings)`);
   const reqs = requirementRows(models, Object.keys(place));
   reqs.forEach(p => p.requirements.forEach(r => { if(!r.met) issues.push(`${p.program}: ${r.name} ${r.have}/${r.need} ${r.unit}`); }));
+  let mainInfo;
+  if(models.length > 1){ const mb = S.mainBy || 8; let mi = -1; entries.forEach(([c, i]) => { if(i >= 0 && E.isMainCourse(models, c)) mi = Math.max(mi, i); });
+    const n = terms.slice(0, mi + 1).filter(t => t.regular).length;
+    mainInfo = {program: models[0].name, finishes: mi >= 0 ? `${terms[mi].label} (term ${n})` : null, target_terms: mb};
+    if(n > mb) issues.push(`${models[0].name} finishes in term ${n}, after the ${mb}-term target (finish_main_by). Raise max_su_per_term or allow summer_terms.`); }
   const last = Math.max(...entries.map(([, i]) => i)); const lastT = terms[last];
   const out = {
     program: models.map(m => `${m.name}${m.kind === 'dm' ? ' (double major)' : ''}`).join(' + '),
     admit_term: E.termLabel(S.termA), requirements_catalog_term: E.termLabel(models[0].term),
-    doable: issues.length === 0, graduating: lastT ? lastT.label : null, issues,
+    doable: issues.length === 0, graduating: lastT ? lastT.label : null, main_major: mainInfo, issues,
+    terms_read_as: opts.readAs,
     completed: entries.filter(([, i]) => i === -2).map(([c]) => c),
-    terms: byTerm.filter(x => x.courses.length || terms.find(t => t.label === x.term).idx >= E.planStart()),
+    terms: byTerm.filter(x => { const t = terms.find(y => y.label === x.term); return x.courses.length || (t.idx >= E.planStart() && t.idx <= last); }),
     warnings: warnings.length ? warnings : undefined,
     requirements: reqs,
     note: 'Slots with "slot" instead of "code" are elective placeholders: pick any course from that pool (search_courses with the category).'
@@ -131,7 +143,7 @@ function planReport(S, models, terms, place, opts = {}){
   return out;
 }
 function planLink(S, place, terms){
-  const payload = {ui: {progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, curN: S.curN, gradN: S.gradN, mode: 'cols'},
+  const payload = {ui: {progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, curN: S.curN, gradN: S.gradN, mainBy: S.mainBy, mode: 'cols'},
     done: [...new Set(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c))], place, nReg: S.gradN || terms.filter(t => t.regular).length};
   const b64 = Buffer.from(JSON.stringify(payload)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const base = SITE_URL + '/';
@@ -152,6 +164,7 @@ const planProps = {
   in_progress: {type: 'array', items: {type: 'string'}, description: 'Courses being taken in current_term right now. They stay in that term and new courses start the term after.'},
   current_term: {type: 'string', description: 'The term the student is in now, e.g. "Fall 2026". With completed courses, planning starts here.'},
   starred: {type: 'array', items: {type: 'string'}, description: 'Elective courses the student wants; the plan includes them (and their prerequisites).'},
+  finish_main_by: {type: 'string', description: 'Double major/minor only: term by which the MAIN major must be complete (default: its 8th term, e.g. for scholarship rules). Main-major courses are scheduled first.'},
   graduate_by: {type: 'string', description: 'Target graduation term, e.g. "Spring 2030". Default: 8 terms (10 for a double major).'},
   max_su_per_term: {type: 'number', description: 'SU credit cap per regular term (default 19).'},
   summer_terms: {type: 'boolean', description: 'Allow regular courses in summer (internships are always in summer).'}
@@ -203,33 +216,46 @@ const TOOLS = [
   {name: 'generate_plan', title: 'Generate a semester plan', description: 'Builds a term-by-term plan that meets every requirement, respecting prerequisites, seasons, minimum-credit rules, the SU cap and the graduation target. Returns the plan, unmet requirements, problems and a link that opens the plan in the planner website.',
     inputSchema: {type: 'object', properties: planProps}, annotations: {readOnlyHint: true},
     run(a){
-      const {S, models} = setup(a);
+      const {S, models, readAs} = setup(a);
       const nReg = S.gradN || (models.length > 1 && models[1].kind === 'dm' ? 10 : 8);
       const terms = E.termsFor(nReg);
       const fixed = {}; const inProg = (a.in_progress || []).map(normCode);
       if(inProg.length){ const ci = E.curIdx(); inProg.forEach(c => { fixed[c] = ci; }); }
       const place = E.balancedPlan(models, terms, fixed);
-      return planReport(S, models, terms, place);
+      const r = planReport(S, models, terms, place, {readAs});
+      if(S.curN != null){
+        const done = new Set([...(a.completed || []), ...(a.in_progress || [])].map(normCode));
+        const early = Object.entries(place).filter(([c, i]) => i >= 0 && !c.startsWith('#') && /\s1\d\d/.test(c) && !done.has(c)).map(([c]) => c);
+        if(early.length) r.issues.push(`Planning starts at ${readAs.current_term}; these first-year courses are not in completed or in_progress, so they were scheduled from now on: ${early.join(', ')}. If the student already passed them, add them to completed.`), r.doable = false;
+      }
+      return r;
     }},
   {name: 'check_plan', title: 'Check a plan', description: 'Checks a plan the student wrote: prerequisites, seasons, minimum completed credits, credit cap and every degree requirement. Terms are given in order with their courses.',
     inputSchema: {type: 'object', properties: {...planProps, plan: {type: 'array', description: 'Terms in order', items: {type: 'object', properties: {term: {type: 'string', description: 'e.g. "Fall 2026" or "Summer 2027" (summer of 2026-2027)'}, courses: {type: 'array', items: {type: 'string'}}}, required: ['term', 'courses']}}}, required: ['plan']},
     annotations: {readOnlyHint: true},
     run(a){
-      const {S, models} = setup(a);
+      const {S, models, readAs} = setup(a);
       const terms = E.termsFor(30); const place = {};
       (a.completed || []).forEach(c => { place[normCode(c)] = -2; });
-      const unknown = [];
+      const unknown = []; const order = []; const seenIdx = new Set(); const termWarn = [];
+      const ci = S.curN != null ? E.curIdx() : -1;
       (a.plan || []).forEach(t => {
         const lbl = String(t.term).trim(); let idx = -1;
         const sm = lbl.match(/^summer\s*(\d{2,4})(?:\s*[-/]\s*(\d{2,4}))?$/i);
         if(sm){ let y = +sm[1]; if(y < 100) y += 2000; const y0 = sm[2] ? y : y - 1; idx = terms.findIndex(x => !x.regular && x.year === y0); }
         else { const c = termCode(lbl); idx = terms.findIndex(x => x.regular && `${x.year}${x.season === 'F' ? '01' : '02'}` === c); }
         if(idx < 0) fail(`Term "${t.term}" is not on or after the admit term ${E.termLabel(S.termA)}. Use e.g. "Fall 2026", "Spring 2027" or "Summer 2027".`);
+        order.push({input: t.term, read_as: terms[idx].label});
+        if(seenIdx.has(idx)) termWarn.push(`"${t.term}" appears more than once (read as ${terms[idx].label})`);
+        if(order.length > 1){ const prev = order[order.length - 2]; const pi = terms.findIndex(x => x.label === prev.read_as); if(idx < pi) termWarn.push(`"${t.term}" (${terms[idx].label}) comes before the previous entry "${prev.input}" (${prev.read_as}); terms are out of order`); }
+        if(ci >= 0 && idx < ci) termWarn.push(`"${t.term}" was read as ${terms[idx].label}, which is before the current term ${terms[ci].label}. Past courses belong in completed. (Note: "Spring 2026" means spring of 2025-2026; write "Spring 2026-2027" for the next one.)`);
+        seenIdx.add(idx);
         (t.courses || []).forEach(c => { const k = normCode(c); if(!D.courses[k]) unknown.push(k); place[k] = idx; });
       });
       const last = Math.max(0, ...Object.values(place));
       const used = terms.filter(t => t.idx <= Math.max(last, 0));
-      const r = planReport(S, models, used.length ? used : terms.slice(0, 1), place);
+      const r = planReport(S, models, used.length ? used : terms.slice(0, 1), place, {readAs: {...readAs, plan: order}});
+      if(termWarn.length){ r.issues.unshift(...termWarn); r.doable = false; }
       if(unknown.length) r.issues.unshift(`Unknown course codes: ${unknown.join(', ')}`), r.doable = false;
       return r;
     }},
@@ -251,7 +277,7 @@ const planLinkBase = () => SITE_URL + '/';
 const courseUrl = c => { const [s, n] = c.split(' '); return `https://www.sabanciuniv.edu/en/prospective-students/degree-detail?sabanci_www.p_get_courses?levl_code=UG&subj_code=${s}&crse_numb=${n}&lang=eng`; };
 
 const INSTRUCTIONS = 'Sabancı University course planner (CS, EE, ME majors; Physics and Math minors). Use list_programs first if unsure of codes. ' +
-  'Terms: Fall YYYY = fall of academic year YYYY-(YYYY+1); Spring YYYY-(YYYY+1) is in calendar year YYYY+1. Ask the student for their admit term, completed courses and current term before generating a plan. ' +
+  'Terms: "Fall 2025" = fall of 2025-2026; "Spring 2026" = spring of 2025-2026 (calendar year); "Summer 2026" = the summer after it. Writing the academic year ("Spring 2026-2027") avoids mistakes. Every result has terms_read_as: check it matches what the student meant. Ask the student for their admit term, completed courses and current term before generating a plan. ' +
   'After generate_plan or check_plan, give the student the open_in_planner link so they can see and edit the plan as a flowchart. Data is scraped from sabanciuniv.edu and can be out of date; tell students to confirm with their advisor.';
 
 // ---------- JSON-RPC ----------

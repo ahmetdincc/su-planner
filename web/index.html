@@ -54,6 +54,39 @@ input[type=number]{width:72px}
 .seg button{border:0;background:transparent;padding:7px 12px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg);font-weight:600}
 .check{display:flex;align-items:center;gap:6px;padding-block:7px}
+body{display:flex;min-height:100%;margin:0}
+.side{position:sticky;top:0;align-self:flex-start;height:100vh;width:212px;flex:0 0 212px;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:18px 12px calc(16px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.side-brand{display:flex;flex-direction:column;padding:2px 10px 14px}.side-brand b{font-family:var(--f-display);font-size:1.25rem}.side-brand small{color:var(--muted);font-size:.78rem}
+.side-link{display:block;padding:8px 10px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:500}
+.side-link:hover{background:var(--surface-2)}.side-link[aria-current=page]{background:var(--accent-soft);color:var(--fg);font-weight:600}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding:0 6px}.side-foot small{color:var(--muted);font-size:.72rem}
+.side .ai-btn{margin:0;width:100%}
+.content{flex:1;min-width:0}
+.page{padding-block:28px}
+.page-title{font-family:var(--f-display);font-size:1.6rem;margin:0 0 18px}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.plan-card{position:relative;min-height:150px;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left;color:var(--fg);font:inherit;transition:border-color .15s,box-shadow .15s}
+.plan-card:hover,.plan-card:focus-visible{border-color:var(--accent);box-shadow:0 4px 18px rgba(124,108,214,.15)}
+.plan-card h2{margin:0;font-size:1.02rem;padding-right:56px;overflow-wrap:anywhere}.plan-card p{margin:0;color:var(--muted);font-size:.84rem}
+.plan-card .when{margin-top:auto;font-size:.75rem}
+.plan-card .acts{position:absolute;top:10px;right:10px;display:flex;gap:2px}
+.plan-card .acts button{border:0;background:transparent;color:var(--muted);border-radius:8px;width:28px;height:28px;cursor:pointer;font-size:.95rem}
+.plan-card .acts button:hover{background:var(--surface-2);color:var(--fg)}
+.plan-new{border:2px dashed var(--line);background:transparent;align-items:center;justify-content:center;color:var(--muted)}
+.plan-new .plus{width:52px;height:52px;border-radius:16px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:2rem;line-height:1}
+.plan-new span{font-weight:600}
+.back{color:var(--muted);text-decoration:none;font-size:.85rem;white-space:nowrap}.back:hover{color:var(--fg)}
+.plan-name{font-family:var(--f-display);font-size:1.3rem;font-weight:700;border:1px solid transparent;background:transparent;border-radius:8px;padding:2px 6px;min-width:0;flex:1;max-width:520px;color:var(--fg)}
+.plan-name:hover,.plan-name:focus{border-color:var(--line);background:var(--surface-2);outline:none}
+.settings-card{max-width:560px}
+@media (max-width:860px){
+  body{flex-direction:column}
+  .side{position:sticky;z-index:30;height:auto;width:auto;flex:none;flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 6px;border-right:0;border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px))}
+  .side-brand{padding:0 8px 0 0}.side-brand small{display:none}
+  .side-foot{margin:0 0 0 auto;flex-direction:row;align-items:center;padding:0}.side-foot small{display:none}
+  .side .ai-btn{width:auto}
+  header.top{top:0;position:relative}
+}
 main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding-block:16px}
 @media (max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
 .board-block{margin-bottom:22px}
@@ -157,7 +190,7 @@ aside{display:flex;flex-direction:column;gap:14px;min-width:0}
 .offer-grid .on{background:var(--accent-soft);color:var(--fg)}
 .warnings{font-size:.8rem;color:var(--warn);display:flex;flex-direction:column;gap:4px;margin:0;padding-left:16px}
 .empty{color:var(--muted);font-size:.85rem}
-.ai-btn{margin-left:10px;background:var(--accent-soft);border-color:var(--accent);color:var(--fg);font-size:.8rem;padding:4px 12px;vertical-align:middle}
+.ai-btn{background:var(--accent-soft);border-color:var(--accent);color:var(--fg);font-size:.8rem;padding:4px 12px;vertical-align:middle}
 #aiDlg{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);max-width:min(560px,calc(100vw - 32px));padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.2)}
 #aiDlg::backdrop{background:rgba(20,18,30,.35)}
 #aiDlg h2{margin:0 28px 8px 0;font-size:1.15rem}#aiDlg h3{margin:0 0 4px;font-size:.9rem}
@@ -231,8 +264,27 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
   </div>
   <p class="ai-note">Plans the AI makes come with a link that opens them here.</p>
 </dialog>
+<nav class="side" aria-label="Main">
+  <div class="side-brand"><b>SU Planner</b><small>Sabancı University</small></div>
+  <a class="side-link" id="navPlans" href="#">My plans</a>
+  <a class="side-link" id="navSettings" href="#settings">Settings</a>
+  <div class="side-foot">
+    <button class="btn ai-btn" id="aiBtn" hidden>Connect your AI</button>
+    <small id="dataStamp"></small>
+  </div>
+</nav>
+<div class="content">
+<section class="page wrap" id="homeView" hidden>
+  <h1 class="page-title">My plans</h1>
+  <div class="plan-grid" id="planGrid"></div>
+</section>
+<section class="page wrap" id="settingsView" hidden>
+  <h1 class="page-title">Settings</h1>
+  <div class="panel settings-card"><p class="empty">Nothing to set here yet. More options are coming.</p></div>
+</section>
+<div id="plannerView" hidden>
 <header class="top wrap">
-  <div class="brand"><h1>SU Flowchart Planner</h1><small id="dataStamp">Sabancı University · undergraduate degree requirements</small><button class="btn ai-btn" id="aiBtn" hidden>Connect your AI</button></div>
+  <div class="brand"><a class="back" href="#" aria-label="Back to My plans">← My plans</a><input id="planName" class="plan-name" aria-label="Plan name" maxlength="60"></div>
   <div class="controls">
     <div class="field"><label>View</label>
       <div class="seg" role="group" aria-label="View"><button id="mCols" aria-pressed="true">Semesters</button><button id="mMap" aria-pressed="false">Prerequisite map</button></div></div>
@@ -246,6 +298,7 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
     <div class="field"><label for="curN">Current term</label><select id="curN"></select></div>
     <button class="btn" id="pastDone" title="Marks every course placed before the current term as completed, locks those terms, and keeps the current term as in progress so new courses start the term after">Mark earlier terms completed</button>
     <div class="field"><label for="gradN">Graduate by</label><select id="gradN"></select></div>
+    <div class="field" id="mainByField" hidden><label for="mainBy">Main major done by</label><select id="mainBy"></select></div>
     <div class="field"><label for="maxCr">Max SU / term</label><input id="maxCr" type="number" min="9" max="30" value="19"></div>
     <label class="check"><input type="checkbox" id="useSummer"> Summer terms</label>
     <label class="check" title="International students are exempt from TLL and HIST courses"><input type="checkbox" id="intl"> International student</label>
@@ -269,15 +322,25 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
     <div class="panel"><h3>Legend</h3><div class="legend" id="legend"></div></div>
   </aside>
 </main>
+</div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
 (() => {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const store = {
+// Several saved plans: each plan keeps its own settings, stars, completed courses and edits under suplan:p:<id>:.
+const gstore = {
   get(k, d){ try{ const v = localStorage.getItem('suplan:'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('suplan:'+k, JSON.stringify(v)); }catch(e){} }
+};
+const ROUTE = (typeof location !== 'undefined' ? location.hash : '').replace(/^#/, '');
+let NS = (ROUTE.match(/^p=([\w-]+)/) || [])[1] || null;
+if(/^import=/.test(ROUTE)) NS = 'p' + Date.now().toString(36);
+const store = {
+  get(k, d){ return gstore.get(NS ? `p:${NS}:${k}` : k, d); },
+  set(k, v){ gstore.set(NS ? `p:${NS}:${k}` : k, v); }
 };
 let D = null;           // data.json
 let S = store.get('ui', {progA:'BSCS', termA:null, second:'none', progB:'BSEE', view:'sep', maxCr:19, summer:false, arrows:true, pool:null});
@@ -449,13 +512,22 @@ function placeholders(models, chosen){
       const n = kind === 'hum' ? r.need - r.have : Math.ceil((r.need - r.have) / 3);
       for(let i=0;i<n;i++) ph.push(nextId(m.prog, r.cat.id));
     }
-    if(m.kind === 'dm'){ const r = evalProgram(m, [...codes, ...ph], models).find(x => x.cat.id === 'DM30'); if(r && !r.ok){ const core = m.byKind('core') || m.byKind('free'); for(let i=0;i<Math.ceil((r.need - r.have)/3);i++) ph.push(nextId(m.prog, core ? core.id : 'DM30')); } }
+    if(m.kind === 'dm'){ const r = evalProgram(m, [...codes, ...ph], models).find(x => x.cat.id === 'DM30'); if(r && !r.ok){ const core = m.byKind('core') || m.byKind('free'); for(let i=0;i<Math.ceil((r.need - r.have)/3);i++) ph.push(nextId(m.prog, 'EXTRA')); } }
   });
   return ph;
 }
 // Terms before the current term are only skipped once the user has recorded completed courses;
 // otherwise the plan starts at the admit term so the earlier terms show what should have been taken.
-function planStart(){ return DONE.size ? curIdx() : 0; }
+function planStart(){ return DONE.size || S.fromCur ? curIdx() : 0; }
+// Courses the main major needs on its own: its required list, its own elective slots, the HUM slot and University courses.
+function isMainCourse(models, c){
+  const m = models[0];
+  if(c.startsWith('#')){ const [prog, cid] = c.slice(1).split(':'); return prog === m.prog && cid !== 'EXTRA'; }
+  return m.required.has(c) || m.cats.some(k => /^(uc|hum|core|area|free)$/.test(k.kind) && k.pool.has(c) && !models.slice(1).some(o => o.required.has(c)));
+}
+// Main-major finish target (regular terms) when a second program is taken; 8 by default.
+const mainByN = models => models.length > 1 ? (S.mainBy || 8) : null;
+function mainLastIdx(models, place){ let last = -1; Object.entries(place).forEach(([c,i]) => { if(i >= 0 && isMainCourse(models, c)) last = Math.max(last, i); }); return last; }
 function buildPlan(models, terms, maxCr, fixed = {}){
   const lockedIdx = new Set(Object.values(fixed));
   const chosen = new Set([...DONE, ...Object.keys(fixed)]);
@@ -468,6 +540,8 @@ function buildPlan(models, terms, maxCr, fixed = {}){
   }
   const ph = placeholders(models, chosen);
   const all = [...chosen, ...ph];
+  // with a second program, the main major's courses go first so it can finish on its own schedule
+  const mainFirst = c => models.length > 1 && isMainCourse(models, c) ? 0 : 1;
   // dependents height (critical path)
   const deps = new Map(all.map(c=>[c,[]]));
   all.forEach(c => codesIn(preOf(c)).forEach(p => deps.has(p) && deps.get(p).push(c)));
@@ -497,7 +571,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
       if(s && !s.has(t.season)) return false;
       if(!s && !t.regular) return false;
       return evalExpr(preOf(c), x => done.has(x) || !chosen.has(x) && !D.courses[x]) || !!(D.courses[c]||{}).conc;
-    }).sort((a,b) => (H.get(b)-H.get(a)) || (FAV.has(b)-FAV.has(a)) || (a.startsWith('#')-b.startsWith('#')) || levelOf(a)-levelOf(b) || a.localeCompare(b));
+    }).sort((a,b) => (mainFirst(a)-mainFirst(b)) || (H.get(b)-H.get(a)) || (FAV.has(b)-FAV.has(a)) || (a.startsWith('#')-b.startsWith('#')) || levelOf(a)-levelOf(b) || a.localeCompare(b));
     for(const c of cand){
       const cr = creditOf(c); if(used + cr > cap && used > 0) continue;
       if((D.courses[c]||{}).conc && !evalExpr(preOf(c), x => done.has(x) || nowSet.has(x) || !chosen.has(x) && !D.courses[x])) continue;
@@ -579,7 +653,7 @@ function balancedPlan(models, terms, fixed){
   let best = base, bestS = spread(base);
   for(let cap = Math.floor(load / Math.max(1, regs)); cap < S.maxCr; cap++){
     const p = buildPlan(models, terms, cap, fixed);
-    if(unplaced(p) || lastOf(p) > last) continue;
+    if(unplaced(p) || lastOf(p) > last || (models.length > 1 && mainLastIdx(models, p) > mainLastIdx(models, base))) continue;
     const sp = spread(p); if(sp < bestS){ best = p; bestS = sp; }
   }
   return best;
@@ -614,8 +688,9 @@ function renderAddResults(idx){
 function courseInfo(code, models){
   if(code.startsWith('#')){
     const [prog, cat, slot] = code.slice(1).split(':'); const m = models.find(x=>x.prog===prog) || models[0]; const c = m && m.cats.find(x=>x.id===cat);
-    const short = D.short[prog] || prog; const base = c ? c.name.replace(/ Courses?$/,'').replace(/ Electives?$/,'') : 'Extra elective';
+    const short = D.short[prog] || prog; const base = cat === 'EXTRA' ? 'Extra (any course)' : c ? c.name.replace(/ Courses?$/,'').replace(/ Electives?$/,'') : 'Extra elective';
     const lv = c && c.lvl && /^L/.test(slot || '');
+    if(cat === 'EXTRA') return {code: base, name: 'Any course that counts toward either program, needed for the double-major total (main major + 30 SU)', cls: 'cat-other', ph:true, cr:3, prog};
     const label = c && /^(uc|hum)$/.test(c.kind) ? base : `${short} ${base.toLowerCase()}` + (lv ? `, ${c.lvl.level}XX` : '');
     const name = lv ? `Choose a ${c.lvl.level}00-level ${c.lvl.subj} course from the ${D.programs[prog]||prog} core pool` : `Choose from the ${D.programs[prog]||prog} pool`;
     return {code: label, name, cls: c ? c.cls : 'cat-other', ph:true, cr:3, prog};
@@ -909,6 +984,9 @@ function feasibilityHTML(models, terms){
   const last = terms[terms.length-1];
   const unplaced = entries.filter(([,i]) => i === -1).map(([c]) => c.startsWith('#') ? courseInfo(c, models).code : c);
   if(unplaced.length) issues.push(`${unplaced.length} course${unplaced.length>1?'s do':' does'} not fit before ${last.label}: ${unplaced.slice(0,6).join(', ')}${unplaced.length>6?'…':''}`);
+  const mb = mainByN(models);
+  if(mb){ const mi = mainLastIdx(models, PLAN.place); const n = terms.slice(0, mi+1).filter(t => t.regular).length;
+    if(mi >= 0 && n > mb) issues.push(`${models[0].name} finishes in term ${n} (${terms[mi].label}), after the ${mb}-term target. Raise Max SU / term or allow summer terms.`); }
   const over = terms.filter(t => { const cr = entries.filter(([,i]) => i === t.idx).reduce((a,[c]) => a + creditOf(c), 0); return cr > (t.regular ? S.maxCr : 7); });
   if(over.length) issues.push(`Over the ${S.maxCr} SU limit in ${over.map(t=>t.label).join(', ')}`);
   let bad = 0; entries.forEach(([c,i]) => { if(validate(c, i, terms, PLAN.place).length) bad++; });
@@ -1071,7 +1149,53 @@ document.addEventListener('dragleave', ev => { const col = ev.target.closest?.('
 document.addEventListener('drop', ev => { const col = ev.target.closest?.('.col'); if(!col || !dragCode) return; ev.preventDefault(); if(isLocked(+col.dataset.idx) || isLocked(PLAN.place[dragCode])){ toast('Unlock the term first'); dragCode = null; render(); return; } PLAN.place[dragCode] = +col.dataset.idx; savePlan(); selected = dragCode; dragCode = null; render(); });
 document.addEventListener('dragend', () => { dragCode = null; document.querySelectorAll('.col.drop').forEach(x=>x.classList.remove('drop')); });
 
-function saveUI(){ store.set('ui', S); }
+function saveUI(){ store.set('ui', S); touchPlan(); }
+
+// ---------- saved plans ----------
+const getPlans = () => gstore.get('plans', []);
+const setPlans = list => gstore.set('plans', list);
+function planSummary(){
+  if(!D || !S.termA) return 'New plan';
+  const a = D.short[S.progA] || S.progA;
+  const b = S.second === 'dm' ? ` + ${D.short[S.progB] || S.progB} double major` : S.second === 'minor' ? ` + ${D.minors[S.progB] || S.progB} minor` : '';
+  return `${a}${b} · admit ${termLabel(S.termA)}`;
+}
+function touchPlan(){ if(!NS) return; const list = getPlans(); const p = list.find(x => x.id === NS); if(!p) return; p.updated = Date.now(); p.summary = planSummary(); setPlans(list); }
+// Data saved before plans existed becomes the first plan.
+function migrateOldData(){
+  if(getPlans().length || !gstore.get('ui', null)) return;
+  const id = 'p' + Date.now().toString(36);
+  try{ Object.keys(localStorage).filter(k => /^suplan:(ui|fav|done|plan:)/.test(k)).forEach(k => localStorage.setItem(k.replace(/^suplan:/, `suplan:p:${id}:`), localStorage.getItem(k))); }catch(e){}
+  setPlans([{id, name: 'My plan', created: Date.now(), updated: Date.now(), summary: ''}]);
+}
+function newPlan(){
+  const list = getPlans(); const id = 'p' + Date.now().toString(36);
+  let n = list.length + 1; while(list.some(p => p.name === `Plan ${n}`)) n++;
+  list.unshift({id, name: `Plan ${n}`, created: Date.now(), updated: Date.now(), summary: 'New plan'}); setPlans(list);
+  location.hash = 'p=' + id;
+}
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); if(m < 1) return 'just now'; if(m < 60) return `${m} min ago`; const h = Math.round(m / 60); if(h < 24) return `${h} h ago`; return new Date(t).toLocaleDateString(); };
+function renderHome(){
+  const list = getPlans().sort((a, b) => b.updated - a.updated);
+  $('#planGrid').innerHTML = `<button class="plan-card plan-new" id="newPlan" aria-label="Create a new plan"><span class="plus" aria-hidden="true">+</span><span>New plan</span></button>` +
+    list.map(p => `<div class="plan-card" role="link" tabindex="0" data-open="${esc(p.id)}"><div class="acts"><button data-rename="${esc(p.id)}" aria-label="Rename ${esc(p.name)}" title="Rename">✎</button><button data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}" title="Delete">×</button></div>
+      <h2>${esc(p.name)}</h2><p>${esc(p.summary || '')}</p><p class="when">Edited ${esc(ago(p.updated))}</p></div>`).join('');
+  $('#newPlan').onclick = newPlan;
+  $('#planGrid').onclick = ev => {
+    const r = ev.target.closest('[data-rename]'), d = ev.target.closest('[data-del]'), o = ev.target.closest('[data-open]');
+    if(r){ ev.stopPropagation(); const l = getPlans(); const p = l.find(x => x.id === r.dataset.rename); const n = prompt('Plan name', p.name); if(n && n.trim()){ p.name = n.trim().slice(0, 60); setPlans(l); renderHome(); } return; }
+    if(d){ ev.stopPropagation(); const l = getPlans(); const p = l.find(x => x.id === d.dataset.del); if(!confirm(`Delete "${p.name}"? This can't be undone.`)) return;
+      try{ Object.keys(localStorage).filter(k => k.startsWith(`suplan:p:${p.id}:`)).forEach(k => localStorage.removeItem(k)); }catch(e){}
+      setPlans(l.filter(x => x.id !== p.id)); renderHome(); return; }
+    if(o) location.hash = 'p=' + o.dataset.open;
+  };
+  $('#planGrid').onkeydown = ev => { const o = ev.target.closest('[data-open]'); if(o && ev.target === o && (ev.key === 'Enter' || ev.key === ' ')){ ev.preventDefault(); location.hash = 'p=' + o.dataset.open; } };
+}
+function showView(v){
+  ['homeView', 'settingsView', 'plannerView'].forEach(id => { $('#' + id).hidden = id !== v; });
+  $('#navPlans').setAttribute('aria-current', v === 'settingsView' ? 'false' : 'page');
+  $('#navSettings').setAttribute('aria-current', v === 'settingsView' ? 'page' : 'false');
+}
 // "Connect your AI": the MCP connector lives at /mcp on the same host that serves this page.
 // CONNECTOR_URL is used when the page is opened somewhere else (e.g. as a claude.ai artifact).
 const CONNECTOR_URL = 'https://su-planner.onrender.com/mcp';
@@ -1096,7 +1220,8 @@ function importFromHash(){
     if(j.done){ DONE = new Set(j.done); store.set('done', [...DONE]); }
     if(j.fav){ FAV = new Set(j.fav); store.set('fav', [...FAV]); }
     if(j.place) store.set('plan:'+planKey(), {place: j.place, summer: S.summer, nReg: j.nReg, locked: j.locked || [], key: planKey()});
-    history.replaceState(null, '', location.pathname + location.search);
+    const plans = getPlans(); plans.unshift({id: NS, name: 'Plan from your AI', created: Date.now(), updated: Date.now(), summary: planSummary()}); setPlans(plans);
+    history.replaceState(null, '', location.pathname + location.search + '#p=' + NS);
     setTimeout(() => toast('Plan opened from your AI assistant'), 400);
   }catch(e){ setTimeout(() => toast('Could not read the plan in this link'), 400); }
 }
@@ -1137,6 +1262,14 @@ function bindControls(){
     $('#gradN').innerHTML = opts.join(''); $('#gradN').value = S.gradN || def;
   };
   fillGrad();
+  const fillMainBy = () => {
+    $('#mainByField').hidden = S.second === 'none';
+    const opts = []; for(let n = 6; n <= 12; n++){ const ts = termSeq(S.termA, n, false); opts.push(`<option value="${n}">${esc(ts[ts.length-1].label)} · ${n} terms${n===8?' (standard)':''}</option>`); }
+    $('#mainBy').innerHTML = opts.join(''); $('#mainBy').value = S.mainBy || 8;
+  };
+  fillMainBy();
+  $('#mainBy').onchange = e => { S.mainBy = +e.target.value; saveUI(); ensurePlan(true); render(); };
+  $('#termA').addEventListener('change', fillMainBy); $('#secondType').addEventListener('change', fillMainBy);
   const fillCur = () => { const ts = termSeq(S.termA, 14, false); $('#curN').innerHTML = ts.map((t,i) => `<option value="${i}">${esc(t.label)} · term ${i+1}</option>`).join(''); $('#curN').value = curN(); };
   fillCur();
   $('#termA').addEventListener('change', () => { S.curN = null; fillCur(); });
@@ -1165,8 +1298,19 @@ function bindControls(){
 (window.__SU_DATA ? Promise.resolve(window.__SU_DATA) : fetch('data.json').then(r => r.json())).then(data => {
   D = data;
   $('#dataStamp').textContent = `Sabancı University · data scraped ${D.scrapedAt}`;
+  setupAI();
+  migrateOldData();
   importFromHash();
-  bindControls(); render(); setupAI();
+  // routes: #p=<id> a plan, #settings, anything else My plans. Switching plans reloads so all state is fresh.
+  addEventListener('hashchange', () => location.reload());
+  if(NS && getPlans().some(p => p.id === NS)){
+    showView('plannerView');
+    const meta = getPlans().find(p => p.id === NS);
+    $('#planName').value = meta.name; document.title = `${meta.name} · SU Planner`;
+    $('#planName').onchange = e => { const l = getPlans(); const p = l.find(x => x.id === NS); p.name = e.target.value.trim().slice(0, 60) || p.name; e.target.value = p.name; setPlans(l); document.title = `${p.name} · SU Planner`; };
+    bindControls(); render(); touchPlan();
+  } else if(ROUTE === 'settings'){ showView('settingsView'); }
+  else { showView('homeView'); renderHome(); }
 }).catch(err => { $('#boards').innerHTML = `<p class="empty">Could not load course data (${esc(err.message)}). Reload the page to try again.</p>`; });
 })();
 </script>
