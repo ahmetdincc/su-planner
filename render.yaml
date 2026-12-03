@@ -7,3 +7,6 @@ services:
     startCommand: node mcp/server.js
     healthCheckPath: /
     autoDeploy: true
+    envVars:
+      - key: SITE_URL
+        value: https://ahmetdincc.github.io/su-planner

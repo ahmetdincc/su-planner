@@ -15,6 +15,8 @@ const VERSION = '1.0.0';
 const args = process.argv.slice(2);
 const HTTP_PORT = +process.env.PORT || (args.includes('--port') ? +args[args.indexOf('--port') + 1] : 8787);
 const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${HTTP_PORT}`).replace(/\/$/, '');
+// Where plan links open: the website (GitHub Pages) if SITE_URL is set, else this server.
+const SITE_URL = (process.env.SITE_URL || PUBLIC_URL).replace(/\/$/, '');
 const log = (...a) => process.stderr.write('[su-planner] ' + a.join(' ') + '\n');
 
 // ---------- load data + engine ----------
@@ -132,7 +134,7 @@ function planLink(S, place, terms){
   const payload = {ui: {progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, curN: S.curN, gradN: S.gradN, mode: 'cols'},
     done: [...new Set(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c))], place, nReg: S.gradN || terms.filter(t => t.regular).length};
   const b64 = Buffer.from(JSON.stringify(payload)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const base = PUBLIC_URL + '/';
+  const base = SITE_URL + '/';
   return base + '#import=' + b64;
 }
 
@@ -245,7 +247,7 @@ const TOOLS = [
       if(kind === 'program'){ const r = TOOLS.find(t => t.name === 'get_requirements').run(D.minors[key] ? {program: 'BSCS', second_program: key, second_type: 'minor'} : {program: key}); return {id: a.id, title: key, text: JSON.stringify(r, null, 1), url: planLinkBase()}; }
       fail('Unknown id ' + a.id); }}
 ];
-const planLinkBase = () => PUBLIC_URL + '/';
+const planLinkBase = () => SITE_URL + '/';
 const courseUrl = c => { const [s, n] = c.split(' '); return `https://www.sabanciuniv.edu/en/prospective-students/degree-detail?sabanci_www.p_get_courses?levl_code=UG&subj_code=${s}&crse_numb=${n}&lang=eng`; };
 
 const INSTRUCTIONS = 'Sabancı University course planner (CS, EE, ME majors; Physics and Math minors). Use list_programs first if unsure of codes. ' +
