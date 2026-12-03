@@ -123,7 +123,7 @@ function planReport(S, models, terms, place, opts = {}){
   const reqs = requirementRows(models, Object.keys(place));
   reqs.forEach(p => p.requirements.forEach(r => { if(!r.met) issues.push(`${p.program}: ${r.name} ${r.have}/${r.need} ${r.unit}`); }));
   let mainInfo;
-  if(models.length > 1){ const mb = S.mainBy || 8; let mi = -1; entries.forEach(([c, i]) => { if(i >= 0 && E.isMainCourse(models, c)) mi = Math.max(mi, i); });
+  if(models.length > 1 && models[1].kind === 'dm'){ const mb = S.mainBy || 8; let mi = -1; entries.forEach(([c, i]) => { if(i >= 0 && E.isMainCourse(models, c)) mi = Math.max(mi, i); });
     const n = terms.slice(0, mi + 1).filter(t => t.regular).length;
     mainInfo = {program: models[0].name, finishes: mi >= 0 ? `${terms[mi].label} (term ${n})` : null, target_terms: mb};
     if(n > mb) issues.push(`${models[0].name} finishes in term ${n}, after the ${mb}-term target (finish_main_by). Raise max_su_per_term or allow summer_terms.`); }
@@ -164,7 +164,7 @@ const planProps = {
   in_progress: {type: 'array', items: {type: 'string'}, description: 'Courses being taken in current_term right now. They stay in that term and new courses start the term after.'},
   current_term: {type: 'string', description: 'The term the student is in now, e.g. "Fall 2026". With completed courses, planning starts here.'},
   starred: {type: 'array', items: {type: 'string'}, description: 'Elective courses the student wants; the plan includes them (and their prerequisites).'},
-  finish_main_by: {type: 'string', description: 'Double major/minor only: term by which the MAIN major must be complete (default: its 8th term, e.g. for scholarship rules). Main-major courses are scheduled first.'},
+  finish_main_by: {type: 'string', description: 'Double major only: term by which the MAIN major must be complete (default: its 8th term, e.g. for scholarship rules). Main-major courses are scheduled first.'},
   graduate_by: {type: 'string', description: 'Target graduation term, e.g. "Spring 2030". Default: 8 terms (10 for a double major).'},
   max_su_per_term: {type: 'number', description: 'SU credit cap per regular term (default 19).'},
   summer_terms: {type: 'boolean', description: 'Allow regular courses in summer (internships are always in summer).'}

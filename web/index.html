@@ -514,6 +514,14 @@ function placeholders(models, chosen){
     }
     if(m.kind === 'dm'){ const r = evalProgram(m, [...codes, ...ph], models).find(x => x.cat.id === 'DM30'); if(r && !r.ok){ const core = m.byKind('core') || m.byKind('free'); for(let i=0;i<Math.ceil((r.need - r.have)/3);i++) ph.push(nextId(m.prog, 'EXTRA')); } }
   });
+  // Slots made for the first program can become unnecessary once the second program's courses and slots
+  // exist (they also count as its free electives). Drop every slot whose removal leaves all bars as they were.
+  const okSet = list => new Set(models.flatMap(m => evalProgram(m, [...codes, ...list], models).filter(r => r.ok).map(r => m.prog + '|' + r.name)));
+  let ok = okSet(ph);
+  for(let i = ph.length - 1; i >= 0; i--){
+    const trial = ph.filter((_, j) => j !== i); const o2 = okSet(trial);
+    if([...ok].every(k => o2.has(k))){ ph.splice(i, 1); ok = o2; }
+  }
   return ph;
 }
 // Terms before the current term are only skipped once the user has recorded completed courses;
@@ -526,7 +534,7 @@ function isMainCourse(models, c){
   return m.required.has(c) || m.cats.some(k => /^(uc|hum|core|area|free)$/.test(k.kind) && k.pool.has(c) && !models.slice(1).some(o => o.required.has(c)));
 }
 // Main-major finish target (regular terms) when a second program is taken; 8 by default.
-const mainByN = models => models.length > 1 ? (S.mainBy || 8) : null;
+const mainByN = models => models.length > 1 && models[1].kind === 'dm' ? (S.mainBy || 8) : null;
 function mainLastIdx(models, place){ let last = -1; Object.entries(place).forEach(([c,i]) => { if(i >= 0 && isMainCourse(models, c)) last = Math.max(last, i); }); return last; }
 function buildPlan(models, terms, maxCr, fixed = {}){
   const lockedIdx = new Set(Object.values(fixed));
@@ -541,7 +549,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
   const ph = placeholders(models, chosen);
   const all = [...chosen, ...ph];
   // with a second program, the main major's courses go first so it can finish on its own schedule
-  const mainFirst = c => models.length > 1 && isMainCourse(models, c) ? 0 : 1;
+  const mainFirst = c => models.length > 1 && models[1].kind === 'dm' && isMainCourse(models, c) ? 0 : 1;
   // dependents height (critical path)
   const deps = new Map(all.map(c=>[c,[]]));
   all.forEach(c => codesIn(preOf(c)).forEach(p => deps.has(p) && deps.get(p).push(c)));
@@ -653,7 +661,7 @@ function balancedPlan(models, terms, fixed){
   let best = base, bestS = spread(base);
   for(let cap = Math.floor(load / Math.max(1, regs)); cap < S.maxCr; cap++){
     const p = buildPlan(models, terms, cap, fixed);
-    if(unplaced(p) || lastOf(p) > last || (models.length > 1 && mainLastIdx(models, p) > mainLastIdx(models, base))) continue;
+    if(unplaced(p) || lastOf(p) > last || (mainByN(models) && mainLastIdx(models, p) > mainLastIdx(models, base))) continue;
     const sp = spread(p); if(sp < bestS){ best = p; bestS = sp; }
   }
   return best;
@@ -1273,7 +1281,7 @@ function bindControls(){
   };
   fillGrad();
   const fillMainBy = () => {
-    $('#mainByField').hidden = S.second === 'none';
+    $('#mainByField').hidden = S.second !== 'dm';
     const opts = []; for(let n = 6; n <= 12; n++){ const ts = termSeq(S.termA, n, false); opts.push(`<option value="${n}">${esc(ts[ts.length-1].label)} · ${n} terms${n===8?' (standard)':''}</option>`); }
     $('#mainBy').innerHTML = opts.join(''); $('#mainBy').value = S.mainBy || 8;
   };
