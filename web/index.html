@@ -1179,7 +1179,8 @@ function feasibilityHTML(models, terms){
   models.forEach(m => evalProgram(m, codes, models).forEach(r => { if(!r.ok) issues.push(`${models.length>1 ? (D.short[m.prog]||m.prog)+' ' : ''}${r.name}: ${fmt(r.have)}/${fmt(r.need)} ${r.unit}`); }));
   const remaining = entries.filter(([c,i]) => i !== -2 && !DONE.has(c)).reduce((a,[c]) => a + creditOf(c), 0);
   const avg = remaining / Math.max(1, nReg);
-  const head = `${remaining} SU over ${nReg} regular terms${S.summer ? ' plus summers' : ''}, about ${avg.toFixed(1)} SU per term, graduating ${last.label}`;
+  const doneSU = entries.filter(([c,i]) => i === -2 || DONE.has(c)).reduce((a,[c]) => a + creditOf(c), 0);
+  const head = `${remaining} SU still to take${doneSU ? ` (plus ${doneSU} SU completed)` : ''} over ${nReg} regular terms${S.summer ? ' plus summers' : ''}, about ${avg.toFixed(1)} SU per term, graduating ${last.label}`;
   if(!issues.length) return `<div class="feas ok" role="status"><span><b>Doable.</b> ${esc(head)}.</span></div>`;
   const hint = unplaced.length || chain > nReg || issues.length ? ' Generate the plan again to add elective slots, pick a later graduation term, raise Max SU / term, or turn on summer terms.' : '';
   return `<div class="feas bad" role="alert"><span><b>Not doable as planned.</b> ${esc(head)}.${esc(hint)}</span><ul>${issues.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
@@ -1649,7 +1650,15 @@ function bindControls(){
   fillTerms(); syncControls();
   const onChange = () => { saveUI(); syncControls(); selected = null; render(); };
   $('#progA').onchange = e => { S.progA = e.target.value; fillB(); fillTerms(); onChange(); };
-  $('#termA').onchange = e => { S.termA = e.target.value; onChange(); };
+  // A new admit term means a different term history: completed courses, confirmed terms and locks from the old one
+  // no longer line up, so they are cleared and the plan is built fresh.
+  $('#termA').onchange = e => {
+    S.termA = e.target.value;
+    const had = DONE.size; DONE = new Set(); store.set('done', []); S.fromCur = false; S.curN = null; PLAN = null;
+    store.set('plan:' + planKey(), null);   // drop a stale saved plan (and its locks) for this admit term
+    onChange();
+    if(had) toast(`Admit term changed: ${had} completed course${had>1?'s were':' was'} cleared. Mark them again for the new term history.`);
+  };
   $('#secondType').onchange = e => { S.second = e.target.value; fillB(); onChange(); };
   $('#progB').onchange = e => { S.progB = e.target.value; onChange(); };
   $('#mCols').onclick = () => { S.mode='cols'; saveUI(); syncControls(); render(); };
@@ -1716,6 +1725,11 @@ applyTheme();
     const meta = getPlans().find(p => p.id === NS);
     $('#planName').value = meta.name; document.title = `${meta.name} · SU Planner`;
     $('#planName').onchange = e => { const l = getPlans(); const p = l.find(x => x.id === NS); p.name = e.target.value.trim().slice(0, 60) || p.name; p.updated = Date.now(); e.target.value = p.name; setPlans(l); syncSoon(); document.title = `${p.name} · SU Planner`; };
+    // heal plans hit by the old bug: completed courses kept after the admit term changed, while no term is finished yet
+    if(DONE.size && S.termA && curIdx() === termsFor(4).find(t => t.regular).idx && (S.fromCur || S.curN != null)){
+      const n = DONE.size; DONE = new Set(); store.set('done', []); S.fromCur = false; store.set('plan:' + planKey(), null); store.set('ui', S);
+      setTimeout(() => toast(`${n} completed courses were left over from another admit term and were cleared`), 500);
+    }
     bindControls(); render(); touchPlan();
   } else if(ROUTE === 'settings'){ showView('settingsView'); renderSettings(); renderSync(); }
   else { showView('homeView'); renderHome(); }
