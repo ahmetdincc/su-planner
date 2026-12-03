@@ -138,7 +138,7 @@ svg.arrows path.bad{stroke:var(--warn);stroke-opacity:.9;stroke-dasharray:4 3}
 .col-tools .edit-past{flex:1}
 .col-h .now{font-style:normal;font-size:11px;font-weight:600;color:var(--accent);margin-left:6px;margin-right:auto}
 .col.locked{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.col.locked .course{cursor:default}
+.col.locked .course,.col.finished .course{cursor:default}
 .add-panel{background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}
 .add-panel input{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.8rem}
 .add-res{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
@@ -863,8 +863,9 @@ function render(){
       const real = items.filter(c => !c.startsWith('#'));
       const pastDoneCol = t.idx >= 0 && t.idx < curIdx() && real.length > 0 && real.length === items.length && real.every(c => DONE.has(c));
       const locked = isLocked(t.idx) || pastDoneCol;
-      if(locked) col.classList.add('locked');
-      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${pastDoneCol ? '<em class="now done">completed</em>' : (S.fromCur || S.curN != null) && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
+      // a finished term looks like the Completed column; a locked upcoming term gets the accent frame
+      if(pastDoneCol) col.classList.add('finished'); else if(locked) col.classList.add('locked');
+      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${pastDoneCol ? '' : (S.fromCur || S.curN != null) && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
         (pastDoneCol ? `<div class="col-tools"><button class="edit-past" data-editpast="${t.idx}" title="Change which courses you passed in ${esc(t.label)}">Edit</button></div>` :
          t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
         (addOpen === t.idx && !locked ? `<div class="add-panel"><input id="addQ" type="search" placeholder="Search code or name" aria-label="Find a course to add to ${esc(t.label)}" autocomplete="off"><div class="add-res"></div></div>` : '');
