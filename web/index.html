@@ -1254,9 +1254,15 @@ function addToPlan(code, from){
   // earliest term after its prerequisites and in an offered season
   const s = seasonsOf(code); const e = preOf(code);
   let target = -1;
-  for(const t of terms){ if(t.idx < from) continue; if(!t.regular && !S.summer) continue; if(isLocked(t.idx)) continue;
-    const load = Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && c !== code).reduce((a,[c]) => a + creditOf(c), 0);
-    if(load + creditOf(code) > (t.regular ? S.maxCr : 7)) continue; if(s && !s.has(t.season)) continue; if(evalExpr(e, x => PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && PLAN.place[x] < t.idx)){ target = t.idx; break; } }
+  // it must come before every planned course that needs it
+  const before = Math.min(Infinity, ...Object.entries(PLAN.place).filter(([c,i]) => i >= 0 && c !== code && [...codesIn(preOf(c))].includes(code)).map(([,i]) => i));
+  const fits = (t, capped, strict = true) => { if(t.idx < from || (strict && t.idx >= before)) return false; if(!t.regular && !S.summer) return false; if(isLocked(t.idx)) return false; if(s && !s.has(t.season)) return false;
+    if(capped){ const load = Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && c !== code).reduce((a,[c]) => a + creditOf(c), 0); if(load + creditOf(code) > (t.regular ? S.maxCr : 7)) return false; }
+    return evalExpr(e, x => PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && PLAN.place[x] < t.idx); };
+  // 1) a term with room before its dependents, 2) the earliest one before them even if over the SU limit,
+  // 3) if a dependent is already in progress, the earliest valid term after all (the warnings show the clash)
+  const hit = terms.find(t => fits(t, true)) || terms.find(t => fits(t, false)) || terms.find(t => fits(t, false, false));
+  if(hit) target = hit.idx;
   PLAN.place[code] = target; savePlan();
   toast(target>=0 ? `${code} added to ${terms[target].label}` : `${code} added to Unplaced`);
 }
