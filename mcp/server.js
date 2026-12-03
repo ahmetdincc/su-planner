@@ -264,6 +264,7 @@ function termIndex(label, terms, admit){
   return idx;
 }
 // ---------- tools ----------
+const CODE_PROP = {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'};
 const programProps = {
   program: {type: 'string', description: 'Main major: BSCS (Computer Science), BSEE (Electronics Engineering) or BSME (Mechatronics). Name or short code works.'},
   admit_term: {type: 'string', description: 'Admit term, e.g. "Fall 2025", "Spring 2026" (= Spring 2025-2026), "Spring 2025-2026" or "202501". Default: latest.'},
@@ -326,9 +327,15 @@ const TOOLS = [
           min_courses: c.minc && c.minc !== '-' ? c.minc : undefined, required: c.required && c.required.length ? c.required.filter(x => m.required.has(x)) : undefined, pool_size: c.pool.size || undefined,
           level_rule: c.lvl ? `at least ${c.lvl.su} SU from ${c.lvl.level}00-level ${c.lvl.subj}` : undefined, notes: (c.notes || '').slice(0, 700)}))}))};
     }},
-  {name: 'generate_plan', title: 'Generate a semester plan', description: 'Builds a term-by-term plan that meets every requirement, respecting prerequisites, seasons, minimum-credit rules, the SU cap and the graduation target. Returns the plan, unmet requirements, problems and a link that opens the plan in the planner website.',
-    inputSchema: {type: 'object', properties: planProps}, annotations: {readOnlyHint: true},
-    run(a){ return generateCore(a).report; }},
+  {name: 'generate_plan', title: 'Generate a semester plan', description: 'Builds a term-by-term plan that meets every requirement, respecting prerequisites, seasons, minimum-credit rules, the SU cap and the graduation target. When the connector knows the student\'s planner code, the plan is also saved to their My plans automatically (save: false to only preview). Returns the plan, unmet requirements and problems.',
+    inputSchema: {type: 'object', properties: {name: {type: 'string', description: 'Name for the saved plan.'}, save: {type: 'boolean', description: 'Save to My plans (default true when a planner code is known).'}, ...planProps, planner_code: CODE_PROP}}, annotations: {readOnlyHint: false, destructiveHint: false},
+    async run(a, ctx){
+      const code = normPlannerCode(a.planner_code) || ctx.code;
+      if(code && a.save !== false) return TOOLS.find(t => t.name === 'create_plan').run(a, ctx);
+      const r = generateCore(a).report;
+      if(!code) r.how_to_save = 'Not saved: this connector link has no planner code. To save plans straight into the student\'s My plans, ask for the planner code shown under "Connect your AI" on the website and pass it as planner_code (or have them re-add the connector with the personal link shown there). Meanwhile open_in_planner opens this plan in their browser.';
+      return r;
+    }},
   {name: 'check_plan', title: 'Check a plan', description: 'Checks a plan the student wrote: prerequisites, seasons, minimum completed credits, credit cap and every degree requirement. Terms are given in order with their courses.',
     inputSchema: {type: 'object', properties: {...planProps, plan: {type: 'array', description: 'Terms in order', items: {type: 'object', properties: {term: {type: 'string', description: 'e.g. "Fall 2026" or "Summer 2027" (summer of 2026-2027)'}, courses: {type: 'array', items: {type: 'string'}}}, required: ['term', 'courses']}}}, required: ['plan']},
     annotations: {readOnlyHint: true},
@@ -359,19 +366,19 @@ const TOOLS = [
       return r;
     }},
   {name: 'list_my_plans', title: 'List my saved plans', description: 'Lists the plans saved in the student\'s planner website (My plans), including ones they made in the browser.',
-    inputSchema: {type: 'object', properties: {planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}}, annotations: {readOnlyHint: true},
+    inputSchema: {type: 'object', properties: {planner_code: CODE_PROP}}, annotations: {readOnlyHint: true},
     async run(a, ctx){ const {box} = await plannerBox(ctx, a);
       const plans = Object.values(box.plans).filter(p => !p.deleted).sort((x, y) => y.updated - x.updated);
       return {plans: plans.map(p => ({plan_id: p.id, name: p.name, summary: p.summary, last_edited: new Date(p.updated).toISOString(), open_in_planner: siteLinkFor(p.id)})),
         note: plans.length ? undefined : 'No saved plans yet. If the student has plans in the browser, they appear once the planner website has been opened with this code.'}; }},
   {name: 'get_my_plan', title: 'Read a saved plan', description: 'Reads one saved plan from My plans: settings, every term with its courses, problems and requirement progress.',
-    inputSchema: {type: 'object', properties: {plan_id: {type: 'string', description: 'From list_my_plans (the plan name also works).'}, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}, required: ['plan_id']}, annotations: {readOnlyHint: true},
+    inputSchema: {type: 'object', properties: {plan_id: {type: 'string', description: 'From list_my_plans (the plan name also works).'}, planner_code: CODE_PROP}, required: ['plan_id']}, annotations: {readOnlyHint: true},
     async run(a, ctx){ const {box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
       const o = openRecord(rec); const terms = E.termsFor(o.nReg + 2);
       const r = planReport(o.ui, o.models, terms, o.place, {link: false});
       return {plan_id: rec.id, name: rec.name, settings: argsFromUI(o.ui, o.d.done), locked_terms: (o.saved.locked || []).map(i => termName(terms, i)), ...r, open_in_planner: siteLinkFor(rec.id)}; }},
   {name: 'create_plan', title: 'Create a saved plan', description: 'Generates a plan (same options as generate_plan) and saves it as a new plan in the student\'s My plans on the planner website, where they can see and edit it.',
-    inputSchema: {type: 'object', properties: {name: {type: 'string', description: 'Plan name shown in My plans, e.g. "CS + Math minor".'}, ...planProps, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}}, annotations: {readOnlyHint: false, destructiveHint: false},
+    inputSchema: {type: 'object', properties: {name: {type: 'string', description: 'Plan name shown in My plans, e.g. "CS + Math minor".'}, ...planProps, planner_code: CODE_PROP}}, annotations: {readOnlyHint: false, destructiveHint: false},
     async run(a, ctx){ const {code, box} = await plannerBox(ctx, a);
       if(Object.values(box.plans).filter(p => !p.deleted).length >= MAX_PLANS) fail('This planner already has too many plans. Delete some first.');
       const g = generateCore(a); const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -384,7 +391,7 @@ const TOOLS = [
       move: {type: 'array', description: 'Put courses in a term (adds them if missing). term "completed" marks a course as passed.', items: {type: 'object', properties: {course: {type: 'string', description: 'Course code or a slot_id from the plan'}, term: {type: 'string', description: 'e.g. "Fall 2027", "Spring 2027-2028", "Summer 2028" or "completed"'}}, required: ['course', 'term']}},
       remove: {type: 'array', items: {type: 'string'}, description: 'Course codes or slot_ids to take out of the plan.'},
       regenerate: {type: 'boolean', description: 'Rebuild the schedule from the settings.'},
-      ...planProps, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: false},
+      ...planProps, planner_code: CODE_PROP}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: false},
     async run(a, ctx){ const {code, box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
       let o = openRecord(rec); let {ui, models, nReg, place} = o; let locked = o.saved.locked || []; let fav = o.d.fav || []; let readAs;
       const changed = Object.keys(planProps).filter(k => a[k] !== undefined);
@@ -405,7 +412,7 @@ const TOOLS = [
       const r = planReport(ui, models, terms, place, {link: false, readAs});
       return {plan_id: rec.id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(rec.id), ...r}; }},
   {name: 'delete_plan', title: 'Delete a saved plan', description: 'Deletes a plan from the student\'s My plans (also from their browser). Ask the student first.',
-    inputSchema: {type: 'object', properties: {plan_id: {type: 'string'}, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: true},
+    inputSchema: {type: 'object', properties: {plan_id: {type: 'string'}, planner_code: CODE_PROP}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: true},
     async run(a, ctx){ const {code, box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
       box.plans[rec.id] = {id: rec.id, name: rec.name, created: rec.created, updated: Math.max(Date.now(), rec.updated + 1), deleted: true, rev: ++box.rev};
       await putBox(code, box); return {deleted: rec.name}; }},
@@ -429,7 +436,7 @@ const courseUrl = c => { const [s, n] = c.split(' '); return `https://www.sabanc
 const INSTRUCTIONS = 'Sabancı University course planner (CS, EE, ME majors; Physics and Math minors). Use list_programs first if unsure of codes. ' +
   'Terms: "Fall 2025" = fall of 2025-2026; "Spring 2026" = spring of 2025-2026 (calendar year); "Summer 2026" = the summer after it. Writing the academic year ("Spring 2026-2027") avoids mistakes. Every result has terms_read_as: check it matches what the student meant. Ask the student for their admit term, completed courses and current term before generating a plan. ' +
   'After generate_plan or check_plan, give the student the open_in_planner link so they can see and edit the plan as a flowchart. ' +
-  'Saved plans: list_my_plans, get_my_plan, create_plan, update_plan and delete_plan work on the student\'s My plans in the website, which update in their browser automatically. When the student wants a plan kept, made or changed in their planner, use these. If a tool says there is no planner code, ask the student for the code shown under "Connect your AI" on the website. Data is scraped from sabanciuniv.edu and can be out of date; tell students to confirm with their advisor.';
+  'Saved plans: generate_plan and create_plan save into the student\'s My plans on the website, and list_my_plans, get_my_plan, update_plan and delete_plan read and change them; their browser updates by itself within seconds, so do not ask them to click links or open the site in a browser of your own. To change an existing plan use update_plan, never a new plan. If a tool says there is no planner code, ask the student for the code shown under "Connect your AI" on the website. Data is scraped from sabanciuniv.edu and can be out of date; tell students to confirm with their advisor.';
 
 // ---------- JSON-RPC ----------
 async function handle(msg, ctx){
