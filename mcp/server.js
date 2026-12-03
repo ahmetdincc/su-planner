@@ -32,7 +32,7 @@ function loadEngine(){
   const body = html.slice(start + '(() => {'.length, end);
   const api = `
   return {
-    setData(d){ D = d; }, setState(o){ S = Object.assign({progA:'BSCS', termA:null, second:'none', progB:'BSEE', maxCr:19, summer:false, intl:false, gradN:null}, o); },
+    setData(d){ D = d; YR.clear(); DATA_LAST = null; }, setHand(a){ HAND = new Set(a || []); }, setCompleted(a){ COMPLETED = new Set(a || []); }, setState(o){ S = Object.assign({progA:'BSCS', termA:null, second:'none', progB:'BSEE', maxCr:19, summer:false, intl:false, gradN:null}, o); },
     setDone(a){ DONE = new Set(a || []); }, setFav(a){ FAV = new Set(a || []); }, setModels(m){ CUR_MODELS = m; },
     currentModels, termsFor, termSeq, balancedPlan, evalProgram, validate, courseInfo, preOf, exprText, codesIn, seasonsOf,
     creditOf, planStart, programModel, isMainCourse, mainFinishIdx, nearestDegree, countsIn, termLabel, isInternship
@@ -68,7 +68,7 @@ function setup(a){
   const progA = progCode(a.program || 'BSCS'); if(!progA || !D.programs[progA]) fail(`Unknown major "${a.program}". Majors: ${Object.entries(D.programs).map(([k,v]) => `${k} (${v})`).join(', ')}.`);
   let termA = termCode(a.admit_term) || D.defaultTerm;
   const ats = admitTerms(progA);
-  if(!ats.find(t => t.code === termA)){ const near = ats.filter(t => t.code <= termA).pop() || ats[ats.length - 1]; termA = near.code; }
+  if(!ats.find(t => t.code === termA)){ const near = ats.filter(t => t.code <= termA).pop() || ats[0]; termA = near.code; }   // no catalog for that term: the closest older one (or the oldest)
   const st = (a.second_type || (a.second_program ? 'double_major' : 'none')).toLowerCase();
   const second = /minor/.test(st) ? 'minor' : /double|dm|major/.test(st) ? 'dm' : 'none';
   const progB = second === 'none' ? 'BSEE' : progCode(a.second_program);
@@ -86,8 +86,14 @@ function setup(a){
   E.setState(S);
   E.setDone([]);
   E.setFav((a.starred || []).map(normCode));
+  // passed courses: shown in normal semester columns (no completed column); they decide "A or B" choices
+  const completed = [...new Set((a.completed || []).map(normCode))];
+  const unknownDone = completed.filter(c => !D.courses[c]); if(unknownDone.length) fail(`Unknown course code in completed: ${unknownDone.join(', ')}.`);
+  E.setCompleted(completed);
+  const hand = [...new Set([...(a._hand || []), ...completed])];
+  E.setHand(hand);
   const models = E.currentModels(); E.setModels(models);
-  return {S, models, readAs};
+  return {S, models, readAs, hand};
 }
 const termName = (terms, i) => i === -2 ? 'Completed' : i === -1 ? 'Unplaced' : (terms[i] ? terms[i].label : 'term ' + i);
 
@@ -135,12 +141,12 @@ function planReport(S, models, terms, place, opts = {}){
     requirements: reqs,
     note: 'Slots with "slot" instead of "code" are elective placeholders: pick any course from that pool (search_courses with the category).'
   };
-  if(opts.link !== false) out.open_in_planner = planLink(S, place, terms);
+  if(opts.link !== false) out.open_in_planner = planLink(S, place, terms, opts.hand);
   return out;
 }
-function planLink(S, place, terms){
+function planLink(S, place, terms, hand){
   const payload = {ui: {progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, gradN: S.gradN, mainBy: S.mainBy, mode: 'cols'},
-    done: [], place, nReg: S.gradN || terms.filter(t => t.regular).length};
+    done: [], hand: (hand || []).filter(c => c in place), place, nReg: S.gradN || terms.filter(t => t.regular).length};
   const b64 = Buffer.from(JSON.stringify(payload)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const base = SITE_URL + '/';
   return base + '#import=' + b64;
@@ -216,13 +222,14 @@ function argsFromUI(ui, done){
 function openRecord(rec){
   const d = cleanData(rec.data || {}); const ui = {...UI_DEFAULTS, ...(d.ui || {})};
   if(!ui.progA || !ui.termA) fail(`Plan "${rec.name}" has no program or admit term yet. Set them with update_plan (program, admit_term).`);
-  E.setState(ui); E.setDone([]); E.setFav(d.fav || []);
-  const models = E.currentModels(); E.setModels(models);
+  E.setState(ui); E.setDone([]); E.setFav(d.fav || []); E.setCompleted([]);
   const key = planKeyOf(ui); let saved = d['plan:' + key];
+  E.setHand((saved && saved.hand) || []);
+  const models = E.currentModels(); E.setModels(models);
   const nReg = (saved && saved.nReg) || nRegOf(ui, models);
   // plans from before the Completed column was removed get rebuilt so every course sits in a semester
   if(saved && Object.values(saved.place || {}).some(i => i === -2)) saved = null;
-  if(!saved || saved.summer !== ui.summer) saved = {place: E.balancedPlan(models, E.termsFor(nReg), {}), summer: ui.summer, nReg, locked: [], key};
+  if(!saved || saved.summer !== ui.summer) saved = {place: E.balancedPlan(models, E.termsFor(nReg), {}), summer: ui.summer, nReg, locked: [], key, hand: (saved && saved.hand) || []};
   return {ui, d, models, nReg, saved, place: {...saved.place}};
 }
 async function plannerBox(ctx, a){
@@ -232,11 +239,11 @@ async function plannerBox(ctx, a){
 }
 const findPlan = (box, id) => { const p = box.plans[id] && !box.plans[id].deleted ? box.plans[id] : Object.values(box.plans).find(x => !x.deleted && x.name.toLowerCase() === String(id || '').toLowerCase());
   if(!p) fail(`No plan "${id}". Use list_my_plans to see plan ids.`); return p; };
-async function saveRecord(code, box, rec, ui, models, nReg, place, fav, locked){
+async function saveRecord(code, box, rec, ui, models, nReg, place, fav, locked, hand){
   Object.keys(place).forEach(c => { if(place[c] === -2) delete place[c]; });
   const done = [];
   const key = planKeyOf(ui);
-  rec.data = {...(rec.data || {}), ui, done, fav: fav || (rec.data && rec.data.fav) || [], ['plan:' + key]: {place, summer: ui.summer, nReg, locked: locked || [], key}};
+  rec.data = {...(rec.data || {}), ui, done, fav: fav || (rec.data && rec.data.fav) || [], ['plan:' + key]: {place, summer: ui.summer, nReg, locked: locked || [], key, hand: (hand || []).filter(c => c in place)}};
   rec.summary = summaryOf(ui); rec.updated = Math.max(Date.now(), (rec.updated || 0) + 1); rec.rev = ++box.rev; delete rec.deleted;
   box.plans[rec.id] = rec; await putBox(code, box);
 }
@@ -244,12 +251,14 @@ const siteLinkFor = id => `${SITE_URL}/#p=${id}`;
 const savedNote = 'Saved in My plans on the planner website: it shows up in the student\'s browser within a few seconds (the site must be open or opened later on the browser this planner code belongs to).';
 
 function generateCore(a){
-  const {S, models, readAs} = setup(a);
+  const {S, models, readAs, hand} = setup(a);
   const nReg = nRegOf(S, models);
   const terms = E.termsFor(nReg);
   const place = E.balancedPlan(models, terms, {});
-  const r = planReport(S, models, terms, place, {readAs});
-  return {S, models, nReg, place, report: r};
+  const r = planReport(S, models, terms, place, {readAs, hand});
+  const gone = ['current_term', 'in_progress'].filter(k => a[k] != null);
+  if(gone.length) (r.warnings = r.warnings || []).unshift(`Ignored ${gone.join(' and ')}: the planner has no current-term setting any more, every plan starts at the admit term. Put passed courses in completed; they are kept in the plan's semesters.`);
+  return {S, models, nReg, place, hand, report: r};
 }
 // "Fall 2026", "Spring 2026-2027", "Summer 2027" or "202601" -> term index
 function termIndex(label, terms, admit){
@@ -272,6 +281,7 @@ const programProps = {
 };
 const planProps = {
   ...programProps,
+  completed: {type: 'array', items: {type: 'string'}, description: 'Courses the student already passed, e.g. ["MATH 201", "CS 201"]. They stay in the plan\'s semester columns (there is no completed column) and decide "A or B" choices, e.g. MATH 201 instead of MATH 212 for older catalogs.'},
   starred: {type: 'array', items: {type: 'string'}, description: 'Elective courses the student wants; the plan includes them (and their prerequisites).'},
   finish_main_by: {type: 'string', description: 'Double major only: term by which the MAIN major must be complete (default: its 8th term, e.g. for scholarship rules). Main-major courses are scheduled first.'},
   graduate_by: {type: 'string', description: 'Target graduation term, e.g. "Spring 2030". Default: 8 terms (10 for a double major).'},
@@ -375,7 +385,7 @@ const TOOLS = [
       if(Object.values(box.plans).filter(p => !p.deleted).length >= MAX_PLANS) fail('This planner already has too many plans. Delete some first.');
       const g = generateCore(a); const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       const rec = {id, name: String(a.name || 'Plan from your AI').slice(0, 60), created: Date.now(), updated: 0};
-      await saveRecord(code, box, rec, uiOf(g.S), g.models, g.nReg, g.place, (a.starred || []).map(normCode));
+      await saveRecord(code, box, rec, uiOf(g.S), g.models, g.nReg, g.place, (a.starred || []).map(normCode), [], g.hand);
       const r = g.report; delete r.open_in_planner;
       return {plan_id: id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(id), ...r}; }},
   {name: 'update_plan', title: 'Edit a saved plan', description: 'Edits a plan in My plans: rename it, move or add courses to terms, remove courses or elective slots, or change settings (program, minor, terms, SU cap...). Changing a setting or regenerate: true rebuilds the schedule (courses moved by the student are not kept). Returns the updated plan with any problems.',
@@ -385,12 +395,12 @@ const TOOLS = [
       regenerate: {type: 'boolean', description: 'Rebuild the schedule from the settings.'},
       ...planProps, planner_code: CODE_PROP}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: false},
     async run(a, ctx){ const {code, box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
-      let o = openRecord(rec); let {ui, models, nReg, place} = o; let locked = o.saved.locked || []; let fav = o.d.fav || []; let readAs;
+      let o = openRecord(rec); let {ui, models, nReg, place} = o; let locked = o.saved.locked || []; let fav = o.d.fav || []; let readAs; let hand = o.saved.hand || [];
       const changed = Object.keys(planProps).filter(k => a[k] !== undefined);
       if(changed.length || a.regenerate){
-        const args = {...argsFromUI(ui, o.d.done), starred: fav}; changed.forEach(k => { args[k] = a[k]; });
+        const args = {...argsFromUI(ui, o.d.done), starred: fav, _hand: hand}; changed.forEach(k => { args[k] = a[k]; });
         if(a.program && !a.admit_term && progCode(a.program) !== ui.progA) args.admit_term = ui.termA;
-        const g = generateCore(args); ui = uiOf(g.S); models = g.models; nReg = g.nReg; place = g.place; locked = []; readAs = g.report.terms_read_as;
+        const g = generateCore(args); ui = uiOf(g.S); models = g.models; nReg = g.nReg; place = g.place; locked = []; readAs = g.report.terms_read_as; hand = g.hand;
         if(a.starred) fav = a.starred.map(normCode);
       }
       const terms = E.termsFor(nReg + 2);
@@ -399,7 +409,8 @@ const TOOLS = [
       (a.remove || []).forEach(c => { const k = String(c).startsWith('#') ? c : normCode(c); if(!(k in place)) unknown.push(k); delete place[k]; });
       if(unknown.length) fail(`Not in the plan or not a course: ${unknown.join(', ')}. Use get_my_plan for codes and slot_ids.`);
       if(a.name) rec.name = String(a.name).slice(0, 60);
-      await saveRecord(code, box, rec, ui, models, nReg, place, fav, locked);
+      (a.move || []).forEach(m => { const c = normCode(m.course); if(D.courses[c]) hand.push(c); });
+      await saveRecord(code, box, rec, ui, models, nReg, place, fav, locked, [...new Set(hand)]);
       const r = planReport(ui, models, terms, place, {link: false, readAs});
       return {plan_id: rec.id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(rec.id), ...r}; }},
   {name: 'delete_plan', title: 'Delete a saved plan', description: 'Deletes a plan from the student\'s My plans (also from their browser). Ask the student first.',

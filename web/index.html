@@ -394,6 +394,9 @@ let S = store.get('ui', {progA:'BSCS', termA:null, second:'none', progB:'BSEE', 
 let FAV = new Set(store.get('fav', []).filter(c => typeof c === 'string' && c));
 // The board only has semester columns: there is no completed-course list any more. DONE stays empty so the engine's old checks are inert.
 let DONE = new Set();
+// HAND: courses the student put in this plan by hand (add, drag, move). COMPLETED: courses the student says they passed
+// (the AI connector passes them; the board shows them in normal semester columns). Both steer "A or B" choices.
+let HAND = new Set(), COMPLETED = new Set();
 let selected = null;
 
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'), 1800); };
@@ -451,6 +454,21 @@ function seasonsOf(code){
   const src = recent.length ? recent : c.o;
   const s = new Set(src.map(t => t[0])); return s;
 }
+// Academic years a course was offered in (offering codes like 'F23' use the start year of the academic year).
+// A term before the first offering, or a past term after the course stopped being offered, cannot hold it.
+// Terms after the newest data year only use the recent-seasons rule.
+const YR = new Map(); let DATA_LAST = null;
+function yearsOf(code){
+  if(!YR.has(code)){ const c = D.courses[code]; const ys = ((c && c.o) || []).map(t => +t.slice(1)).filter(y => !isNaN(y)); YR.set(code, ys.length ? {first: Math.min(...ys), last: Math.max(...ys)} : null); }
+  return YR.get(code);
+}
+function dataLast(){ if(DATA_LAST == null){ let m = 0; for(const k in D.courses) (D.courses[k].o || []).forEach(t => { const y = +t.slice(1); if(y > m) m = y; }); DATA_LAST = m; } return DATA_LAST; }
+function offeredInYear(code, t){
+  if(!t || code.startsWith('#') || isInternship(code)) return true;
+  const r = yearsOf(code); if(!r) return true;
+  const y = t.year % 100;
+  return y >= r.first && (y > dataLast() || y <= r.last);
+}
 const seasonIcons = code => { const s = seasonsOf(code); if(!s) return ''; return ['F','S','U'].filter(x=>s.has(x)).map(x=>`<svg aria-label="${SEASON_NAME[x]}"><title>Offered in ${SEASON_NAME[x]}</title><use href="#${SEASON_ICON[x]}"/></svg>`).join(''); };
 
 // ---------- program model ----------
@@ -473,10 +491,11 @@ function programModel(prog, term, kind){
   cats.forEach(c => (c.required||[]).forEach(x => required.add(x)));
   if(S.intl) required = new Set([...required].filter(c => !/^(TLL|HIST) /.test(c)));
 
-  const catOf = code => { for(const c of cats){ if((c.required||[]).includes(code)) return c; } for(const c of cats){ if(c.pool.has(code) && !/^(free|fac|eng|basic)$/.test(c.kind)) return c; } for(const c of cats){ if(c.pool.has(code)) return c; } return null; };
-  const byKind = k => cats.find(c => c.kind === k);
+  const M = {};   // catOf/byKind read M.cats, which currentModels may replace when it resolves "A or B" choices
+  const catOf = code => { const cats = M.cats; for(const c of cats){ if((c.required||[]).includes(code)) return c; } for(const c of cats){ if(c.pool.has(code) && !/^(free|fac|eng|basic)$/.test(c.kind)) return c; } for(const c of cats){ if(c.pool.has(code)) return c; } return null; };
+  const byKind = k => M.cats.find(c => c.kind === k);
   const total = parseFloat(deg.totalSu) || cats.reduce((a,c) => a + (/^(uc|req|core|area|free)$/.test(c.kind) ? (parseFloat(c.su)||0) : 0), 0);
-  return {prog, term: nd.term, deg, cats, required, catOf, byKind, total, kind, name: D.programs[prog] || (D.minors[prog] + ' minor')};
+  return Object.assign(M, {prog, term: nd.term, deg, cats, required, catOf, byKind, total, kind, altInfo: [], name: D.programs[prog] || (D.minors[prog] + ' minor')});
 }
 
 // ---------- scheduler ----------
@@ -519,7 +538,7 @@ function evalProgram(m, codes, models){
   m.cats.forEach(c => {
     if(c.kind === 'uc'){ if(!isSecond && m.kind !== 'minor') row(c, ucHave, parseFloat(c.su)||0, 'SU'); }
     else if(c.kind === 'hum'){ if(!isSecond && m.kind !== 'minor') row(c, Math.min(humN, c.pick||1), c.pick||1, 'courses'); }
-    else if(c.kind === 'req') row(c, reqHave, m.kind === 'minor' ? (parseFloat(c.su)||0) : [...m.required].filter(x => !inUC(x)).reduce((a,x)=>a+cr(x),0), 'SU');
+    else if(c.kind === 'req') row(c, reqHave, m.kind === 'minor' ? (parseFloat(c.su)||0) : [...m.required].filter(x => !inUC(x)).reduce((a,x)=>a+cr(x),0), 'SU', (m.altInfo||[]).map(a => `${a.opts.map(optText).join(' or ')} — ${optText(a.pick)} (${a.why})`).join('; '));
     else if(c.kind === 'core' && c.lvl){
       row(c, coreHave, cN, 'SU', c.suNote && parseFloat(c.suNote) !== parseFloat(c.su) ? `summary table says ${c.su} SU, detailed text says ${c.suNote} SU; using ${cN}` : (coreHave > cN ? `${coreHave - cN} SU extra counted as area` : ''));
       const lv = real.filter(x => c.pool.has(x) && lvlMatch(c.lvl, x)).reduce((a,x) => a + cr(x), 0) + ph.filter(x => x.startsWith(`#${m.prog}:${c.id}:L`)).length * 3;
@@ -614,6 +633,8 @@ function buildPlan(models, terms, maxCr, fixed = {}){
   const chosen = new Set([...DONE, ...Object.keys(fixed), ...Object.keys(FY)]);
   models.forEach(m => m.required.forEach(c => chosen.add(c)));
   FAV.forEach(c => chosen.add(c));
+  COMPLETED.forEach(c => { if(D.courses[c]) chosen.add(c); });
+  HAND.forEach(c => { if(D.courses[c]) chosen.add(c); });
   // prerequisite closure
   let grew = true, guard = 0;
   while(grew && guard++ < 10){ grew = false;
@@ -644,7 +665,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
     let lim = mainFirst(c) === 0 ? mainDue : lastReg;
     deps.get(c).forEach(d => { if(!DONE.has(d)) lim = Math.min(lim, latest(d, seen) - 1); });
     const s = c.startsWith('#') ? null : seasonsOf(c);
-    const fit = regs.filter(t => t.idx <= lim && (!s || s.has(t.season)));
+    const fit = regs.filter(t => t.idx <= lim && (!s || s.has(t.season)) && offeredInYear(c, t));
     const v = fit.length ? fit[fit.length-1].idx : -1; LS.set(c, v); return v;
   };
   all.forEach(c => latest(c));
@@ -671,6 +692,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
       const s = c.startsWith('#') ? null : seasonsOf(c);
       if(s && !s.has(t.season)) return false;
       if(!s && !t.regular) return false;
+      if(!offeredInYear(c, t)) return false;
       return evalExpr(preOf(c), x => done.has(x) || !chosen.has(x) && !D.courses[x]) || !!(D.courses[c]||{}).conc;
     }).sort((a,b) => {
       // a course at (or past) its latest start goes first, whichever program it belongs to
@@ -699,6 +721,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
     const okAt = (c, t) => {
       if(regNo(t) < earliest(c)) return false;
       const s = c.startsWith('#') ? null : seasonsOf(c); if(s && !s.has(t.season)) return false;
+      if(!offeredInYear(c, t)) return false;
       const conc = !!(D.courses[c]||{}).conc;
       if(!evalExpr(preOf(c), x => DONE.has(x) || place[x] === -2 || (place[x] != null && place[x] >= 0 && (conc ? place[x] <= t.idx : place[x] < t.idx)) || !chosen.has(x) && !D.courses[x])) return false;
       if(deps.get(c).some(d => place[d] != null && place[d] >= 0 && place[d] <= t.idx)) return false;
@@ -753,18 +776,44 @@ function currentModels(){
   const okB = S.second === 'dm' ? D.programs[S.progB] && S.progB !== S.progA : S.second === 'minor' && D.minors[S.progB];
   if(okB){ const m = programModel(S.progB, S.termA, S.second); if(m) ms.push(m); }
   const out = ms.filter(Boolean);
-  // "A or B is required" (at most one may be taken): choose one option for all programs together,
-  // preferring the main major's choice. Internships are treated the same way: one internship in total.
-  const groups = []; out.forEach(m => m.cats.forEach(c => (c.alts||[]).forEach(g => groups.push(g))));
+  // "A or B is required" (at most one may be taken): choose one option for all programs together, per student:
+  // (a) one the student completed, (b) one they starred or put in the plan by hand, (c) one that is offered in the
+  // plan's terms (the required one first), (d) the one the catalog marks required. Internships work the same way.
+  // An option is one course, or a list of courses taken together (e.g. MATH 212 or both MATH 201 and MATH 202).
+  const opt = o => Array.isArray(o) ? o : [o];
+  const gkey = g => JSON.stringify(g);
+  const groups = []; out.forEach(m => m.cats.forEach(c => (c.alts||[]).forEach(g => { if(!groups.some(x => gkey(x) === gkey(g))) groups.push(g); })));
   const interns = [...new Set(out.flatMap(m => [...m.required].filter(isInternship)))];
   if(interns.length > 1) groups.push(interns);
+  const reqIn = (o, ms) => opt(o).some(x => ms.some(m => m.required.has(x)));
+  const reqFirst = list => list.find(o => reqIn(o, [out[0]])) || list.find(o => reqIn(o, out)) || list[0];
+  const planTerms = termSeq(S.termA, S.gradN || (S.second === 'dm' ? 10 : 8), !!S.summer).filter(t => t.regular || S.summer);
+  const offeredInPlan = x => !D.courses[x] || planTerms.some(t => { const ss = seasonsOf(x); return offeredInYear(x, t) && (!ss || ss.has(t.season)); });
+  out.forEach(m => m.altInfo = []);
   groups.forEach(grp => {
-    const pick = grp.find(x => out[0].required.has(x)) || grp.find(x => out.some(o => o.required.has(x)));
-    if(!pick) return;
-    out.forEach(m => { if(grp.some(x => m.required.has(x))){ grp.forEach(x => m.required.delete(x)); m.required.add(pick); } });
+    if(!grp.some(o => reqIn(o, out))) return;
+    let pick, why;
+    const done = grp.filter(o => opt(o).some(x => COMPLETED.has(x))), mine = grp.filter(o => opt(o).some(x => FAV.has(x) || HAND.has(x))), offered = grp.filter(o => opt(o).every(offeredInPlan));
+    if(done.length){ pick = reqFirst(done); why = 'completed'; }
+    else if(mine.length){ pick = reqFirst(mine); why = opt(pick).some(x => FAV.has(x)) ? 'starred' : 'in your plan'; }
+    else if(offered.length && offered.length < grp.length){ pick = reqFirst(offered); why = 'the one offered in your terms'; }
+    else { pick = reqFirst(grp); why = 'required by default'; }
+    const keep = new Set(opt(pick)), all = grp.flatMap(opt), drop = x => all.includes(x) && !keep.has(x);
+    out.forEach(m => {
+      if(!all.some(x => m.required.has(x)) && !m.cats.some(c => (c.alts||[]).some(g => gkey(g) === gkey(grp)))) return;
+      all.forEach(x => m.required.delete(x)); keep.forEach(x => m.required.add(x));
+      // options not picked go back to the pools they are listed in for this catalog (e.g. MATH 202 stays an area elective)
+      m.cats = m.cats.map(c => {
+        if(c.kind !== 'req' || !all.some(x => (c.required||[]).includes(x) || (c.courses||[]).includes(x))) return c;
+        const req = (c.required||[]).filter(x => !drop(x)); keep.forEach(x => { if(!req.includes(x)) req.push(x); });
+        return {...c, required: req, courses: (c.courses||[]).filter(x => !drop(x)), pool: new Set([...[...c.pool].filter(x => !drop(x)), ...keep])};
+      });
+      if(!isInternship(all[0])) m.altInfo.push({opts: grp, pick, why, drop: all.filter(drop), keep: [...keep]});
+    });
   });
   return out;
 }
+const optText = o => Array.isArray(o) ? `(${o.join(' and ')})` : o;
 function termsFor(n){ return termSeq(S.termA, n, true); }
 
 // ---------- rendering ----------
@@ -773,6 +822,8 @@ let PLAN = null;   // {place:{code:termIdx}}
 function ensurePlan(force){
   const k = planKey();
   const saved = !force && store.get('plan:'+k, null);
+  const stored = saved || store.get('plan:'+k, null);
+  HAND = new Set((stored && stored.hand) || []);
   const models = currentModels(); CUR_MODELS = models;
   const nReg = S.gradN || (models.length > 1 && models[1].kind==='dm' ? 10 : 8);
   const terms = termsFor(nReg + 2);
@@ -782,10 +833,20 @@ function ensurePlan(force){
     const locked = prev ? (prev.locked || []) : [];
     const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i)) fixed[c] = i; });   // terms before the plan start are history, like locked ones
     const usable = termsFor(nReg).filter(t => t.idx < termsFor(nReg).length);
-    PLAN = {place: balancedPlan(models, usable, fixed), summer: S.summer, nReg, locked, key: k};
+    const hand = [...HAND];
+    PLAN = {place: balancedPlan(models, usable, fixed), summer: S.summer, nReg, locked, key: k, hand};
     store.set('plan:'+k, PLAN);
   }
   PLAN.key = k;
+  // an "A or B" choice can change (e.g. the student put B in by hand): swap out the option that is no longer picked
+  let swapped = false;
+  models.forEach(m => (m.altInfo || []).forEach(a => a.drop.forEach(x => {
+    if(!(x in PLAN.place) || HAND.has(x) || FAV.has(x)) return;
+    const i = PLAN.place[x]; delete PLAN.place[x];
+    a.keep.forEach(k => { if(!(k in PLAN.place)) PLAN.place[k] = i; });
+    swapped = true;
+  })));
+  if(swapped) store.set('plan:'+k, PLAN);
   return {models, terms: termsFor(PLAN.nReg || nReg)};
 }
 // Greedy filling front-loads terms (18-20 SU early, ~9 SU at the end). Retry with a lower per-term cap
@@ -809,6 +870,8 @@ function balancedPlan(models, terms, fixed){
   return best;
 }
 function savePlan(){ store.set('plan:'+planKey(), PLAN); }
+// remember courses the student placed by hand (they steer "A or B" choices and survive Generate as a preference)
+function markHand(c, on = true){ if(!PLAN || !c || c.startsWith('#')) return; const h = new Set(PLAN.hand || []); if(on) h.add(c); else h.delete(c); PLAN.hand = [...h]; HAND = h; savePlan(); }
 const isLocked = idx => !!(PLAN && PLAN.locked && PLAN.locked.includes(idx));
 let addOpen = null;
 function suggestFor(idx, q, models, terms){
@@ -821,7 +884,7 @@ function suggestFor(idx, q, models, terms){
   FAV.forEach(x => pri.set(x, -1));
   let pool = q ? Object.keys(D.courses).filter(c => c.toLowerCase().includes(q) || (D.courses[c].n||'').toLowerCase().includes(q)) : [...pri.keys()];
   pool = pool.filter(c => PLAN.place[c] !== idx && D.courses[c]);
-  const score = c => { const ss = seasonsOf(c); const seasonOk = !ss || ss.has(t.season); const conc = !!(D.courses[c]||{}).conc;
+  const score = c => { const ss = seasonsOf(c); const seasonOk = (!ss || ss.has(t.season)) && offeredInYear(c, t); const conc = !!(D.courses[c]||{}).conc;
     const preOk = evalExpr(preOf(c), x => !D.courses[x] && !(x in PLAN.place) || PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && (conc ? PLAN.place[x] <= idx : PLAN.place[x] < idx));
     return {c, seasonOk, preOk, w: pri.has(c) ? pri.get(c) : 9, placed: PLAN.place[c] != null}; };
   return pool.map(score).sort((a,b) => (b.seasonOk && b.preOk) - (a.seasonOk && a.preOk) || a.placed - b.placed || a.w - b.w || a.c.localeCompare(b.c, undefined, {numeric:true})).slice(0, 40);
@@ -857,6 +920,7 @@ function validate(code, idx, terms, place){
   if(code.startsWith('#') || idx < 0) return w;
   const t = terms[idx]; if(!t) return w;
   const s = seasonsOf(code); if(s && !s.has(t.season)) w.push(`Not offered in ${SEASON_NAME[t.season]} recently`);
+  if(!offeredInYear(code, t)){ const y = yearsOf(code); w.push(y.first > t.year % 100 ? `Not offered yet in ${t.label} (first offered 20${y.first}-${y.first+1})` : `No longer offered in ${t.label} (last offered 20${y.last}-${y.last+1})`); }
   if(typeof CUR_MODELS !== 'undefined' && CUR_MODELS && !countsIn(CUR_MODELS, code)) w.push('Does not count toward any requirement of your program(s)');
   const minCr = (D.courses[code]||{}).minCr;
   if(minCr){ let had = 0; Object.entries(place).forEach(([x,i]) => { if((i === -2 || i >= 0 && i < idx)) had += creditOf(x); }); if(had < minCr) w.push(`Needs ${minCr} completed SU credits first (about ${had} by then)`); }
@@ -1251,7 +1315,7 @@ function addToPlan(code, from){
   let target = -1;
   // it must come before every planned course that needs it
   const before = Math.min(Infinity, ...Object.entries(PLAN.place).filter(([c,i]) => i >= 0 && c !== code && [...codesIn(preOf(c))].includes(code)).map(([,i]) => i));
-  const fits = (t, capped, strict = true) => { if(t.idx < from || (strict && t.idx >= before)) return false; if(!t.regular && !S.summer) return false; if(isLocked(t.idx)) return false; if(s && !s.has(t.season)) return false;
+  const fits = (t, capped, strict = true) => { if(t.idx < from || (strict && t.idx >= before)) return false; if(!t.regular && !S.summer) return false; if(isLocked(t.idx)) return false; if(s && !s.has(t.season)) return false; if(!offeredInYear(code, t)) return false;
     if(capped){ const load = Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && c !== code).reduce((a,[c]) => a + creditOf(c), 0); if(load + creditOf(code) > (t.regular ? S.maxCr : 7)) return false; }
     return evalExpr(e, x => PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && PLAN.place[x] < t.idx); };
   // 1) a term with room before its dependents, 2) the earliest one before them even if over the SU limit,
@@ -1267,10 +1331,10 @@ document.addEventListener('click', ev => {
   const lk = ev.target.closest('[data-lock]');
   if(lk){ const i = +lk.dataset.lock; PLAN.locked = PLAN.locked || []; if(PLAN.locked.includes(i)) PLAN.locked = PLAN.locked.filter(x => x !== i); else { PLAN.locked.push(i); if(addOpen === i) addOpen = null; } savePlan(); render(); toast(PLAN.locked.includes(i) ? 'Term locked. Generate plan will keep it as is.' : 'Term unlocked'); return; }
   const ac = ev.target.closest('[data-addcode]');
-  if(ac){ const c = ac.dataset.addcode; PLAN.place[c] = addOpen; savePlan(); selected = c; const {terms} = ensurePlan(false); toast(`${c} added to ${terms[addOpen].label}`); render(); return; }
+  if(ac){ const c = ac.dataset.addcode; PLAN.place[c] = addOpen; markHand(c); savePlan(); selected = c; const {terms} = ensurePlan(false); toast(`${c} added to ${terms[addOpen].label}`); render(); return; }
   if(ev.target.closest('.add-panel')) return;
   const rm = ev.target.closest('.course .rm');
-  if(rm){ ev.stopPropagation(); const c = rm.closest('.course').dataset.code; delete PLAN.place[c]; if(DONE.has(c)){ DONE.delete(c); store.set('done', [...DONE]); } savePlan(); if(selected === c) selected = null; toast(`${c.startsWith('#') ? 'Placeholder' : c} removed`); render(); return; }
+  if(rm){ ev.stopPropagation(); const c = rm.closest('.course').dataset.code; delete PLAN.place[c]; markHand(c, false); savePlan(); if(selected === c) selected = null; toast(`${c.startsWith('#') ? 'Placeholder' : c} removed`); render(); return; }
   const star = ev.target.closest('.course .star');
   if(star){ ev.stopPropagation(); toggleFav(star.closest('.course').dataset.code); render(); return; }
   const card = ev.target.closest('.course');
@@ -1278,23 +1342,23 @@ document.addEventListener('click', ev => {
   const pi = ev.target.closest('.pool-item');
   if(pi){ const code = pi.dataset.code; const act = ev.target.closest('[data-act]')?.dataset.act;
     if(act==='star'){ toggleFav(code); }
-    else if(act==='add'){ addToPlan(code); }
-    else if(act==='remove'){ delete PLAN.place[code]; savePlan(); }
+    else if(act==='add'){ markHand(code); addToPlan(code); }
+    else if(act==='remove'){ delete PLAN.place[code]; markHand(code, false); savePlan(); }
     else { selected = code; }
     render(); return; }
   const tab = ev.target.closest('[data-pool]'); if(tab){ poolFilter = tab.dataset.pool; S.pool = poolFilter; render(); return; }
   const go = ev.target.closest('[data-goto]'); if(go){ selected = go.dataset.goto; render(); document.querySelector(`.course[data-code="${CSS.escape(selected)}"]`)?.scrollIntoView({block:'nearest', inline:'center', behavior:'smooth'}); return; }
   if(ev.target.id==='dStar'){ if(selected){ toggleFav(selected); render(); } return; }
-  if(ev.target.id==='dToggle' && selected){ if(selected in PLAN.place){ delete PLAN.place[selected]; savePlan(); } else addToPlan(selected); render(); return; }
+  if(ev.target.id==='dToggle' && selected){ if(selected in PLAN.place){ delete PLAN.place[selected]; markHand(selected, false); savePlan(); } else { markHand(selected); addToPlan(selected); } render(); return; }
 });
 document.addEventListener('keydown', ev => { if((ev.key==='Enter'||ev.key===' ') && ev.target.classList?.contains('course')){ ev.preventDefault(); ev.target.click(); } });
-document.addEventListener('change', ev => { if(ev.target.id==='moveSel' && selected){ const v = ev.target.value; if(v==='') return; if(isLocked(+v) || isLocked(PLAN.place[selected])){ toast('Unlock the term first'); render(); return; } PLAN.place[selected] = +v; savePlan(); render(); } });
+document.addEventListener('change', ev => { if(ev.target.id==='moveSel' && selected){ const v = ev.target.value; if(v==='') return; if(isLocked(+v) || isLocked(PLAN.place[selected])){ toast('Unlock the term first'); render(); return; } PLAN.place[selected] = +v; markHand(selected); savePlan(); render(); } });
 // drag & drop
 let dragCode = null;
 document.addEventListener('dragstart', ev => { const c = ev.target.closest?.('.course'); if(!c) return; dragCode = c.dataset.code; ev.dataTransfer.effectAllowed='move'; try{ ev.dataTransfer.setData('text/plain', dragCode); }catch(e){} });
 document.addEventListener('dragover', ev => { const col = ev.target.closest?.('.col'); if(!col || !dragCode) return; ev.preventDefault(); document.querySelectorAll('.col.drop').forEach(x=>x!==col&&x.classList.remove('drop')); col.classList.add('drop'); });
 document.addEventListener('dragleave', ev => { const col = ev.target.closest?.('.col'); if(col && !col.contains(ev.relatedTarget)) col.classList.remove('drop'); });
-document.addEventListener('drop', ev => { const col = ev.target.closest?.('.col'); if(!col || !dragCode) return; ev.preventDefault(); if(isLocked(+col.dataset.idx) || isLocked(PLAN.place[dragCode])){ toast('Unlock the term first'); dragCode = null; render(); return; } PLAN.place[dragCode] = +col.dataset.idx; savePlan(); selected = dragCode; dragCode = null; render(); });
+document.addEventListener('drop', ev => { const col = ev.target.closest?.('.col'); if(!col || !dragCode) return; ev.preventDefault(); if(isLocked(+col.dataset.idx) || isLocked(PLAN.place[dragCode])){ toast('Unlock the term first'); dragCode = null; render(); return; } PLAN.place[dragCode] = +col.dataset.idx; markHand(dragCode); savePlan(); selected = dragCode; dragCode = null; render(); });
 document.addEventListener('dragend', () => { dragCode = null; document.querySelectorAll('.col.drop').forEach(x=>x.classList.remove('drop')); });
 
 function saveUI(){ store.set('ui', S); touchPlan(); }
@@ -1529,7 +1593,7 @@ function importFromHash(){
     const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, ch => ch.charCodeAt(0))));
     Object.assign(S, j.ui || {}); saveUI();
     if(j.fav){ FAV = new Set(j.fav); store.set('fav', [...FAV]); }
-    if(j.place) store.set('plan:'+planKey(), {place: j.place, summer: S.summer, nReg: j.nReg, locked: j.locked || [], key: planKey()});
+    if(j.place) store.set('plan:'+planKey(), {place: j.place, summer: S.summer, nReg: j.nReg, locked: j.locked || [], key: planKey(), hand: j.hand || []});
     const plans = getPlans(); plans.unshift({id: NS, name: 'Plan from your AI', created: Date.now(), updated: Date.now(), summary: planSummary()}); setPlans(plans);
     history.replaceState(null, '', location.pathname + location.search + '#p=' + NS);
     setTimeout(() => toast('Plan opened from your AI assistant'), 400);

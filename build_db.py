@@ -73,16 +73,36 @@ def offerings(o):
 
 
 def alternatives(notes, prog):
-    """Find 'A or B is required' / 'either A or B' choice groups in a section's notes."""
+    """Find choice groups in a section's notes: 'A or B is required', 'either A or B', 'either A or both (B and C)'.
+    Each group is a list of options; an option is a course code, or a list of codes that must all be taken."""
     code = r'([A-Z]{2,5} \d{3,4}[A-Z]?)'
     groups = []
     for m in re.finditer(code + r'\s+or\s+' + code + r'"?\s+(?:is|are) required', notes):
         groups.append([m.group(1), m.group(2)])
     for m in re.finditer(code + r'\s+or\s+' + code + r'\s+one of them', notes):
         groups.append([m.group(1), m.group(2)])
-    for m in re.finditer(r'either\s+' + code + r'\s+or\s+' + code, notes):
+    for m in re.finditer(r'either\s+' + code + r'\s+or\s+(?:both\s+)?\(?\s*' + code + r'\s+and\s+' + code + r'\s*\)?', notes):
+        groups.append([m.group(1), [m.group(2), m.group(3)]])
+    for m in re.finditer(r'either\s+' + code + r'\s+or\s+' + code + r'(?!\s+and\s)', notes):
         groups.append([m.group(1), m.group(2)])
-    return groups
+    out = []
+    for g in groups:
+        if g not in out:
+            out.append(g)
+    return out
+
+
+def members(option):
+    return option if isinstance(option, list) else [option]
+
+
+def keep_required(required, groups, prog):
+    """The catalog's default pick for each group: the option with the program's own subject, else the first one."""
+    for grp in groups:
+        keep = next((o for o in grp if any(c.split(' ')[0] == SHORT[prog] for c in members(o))), grp[0])
+        drop = {c for o in grp if o != keep for c in members(o)} - set(members(keep))
+        required = [c for c in required if c not in drop]
+    return required
 
 
 def main():
@@ -161,10 +181,7 @@ def main():
             pool_ids = [pool_of[f'{a}|{term}|{prog}'] for a in sec['pools'] if f'{a}|{term}|{prog}' in pool_of]
             required = []
             if sec['id'].endswith('_REQ'):
-                required = list(listed)
-                for grp in alternatives(sec['notes'], prog):
-                    keep = next((c for c in grp if c.split(' ')[0] == SHORT[prog]), grp[0])
-                    required = [c for c in required if c not in grp or c == keep]
+                required = keep_required(list(listed), alternatives(sec['notes'], prog), prog)
             elif sec['id'].startswith('UC_'):
                 n = sec['notes']
                 for c in listed:
@@ -220,10 +237,7 @@ def main():
             cid = f"{prog}_REQ" if is_req else f"{prog}_CEL"
             required = []
             if is_req:
-                required = list(listed)
-                for grp in alternatives(sec['notes'], prog):
-                    keep = next((c for c in grp if c.split(' ')[0] == SHORT[prog]), grp[0])
-                    required = [c for c in required if c not in grp or c == keep]
+                required = keep_required(list(listed), alternatives(sec['notes'], prog), prog)
                 alts = alternatives(sec['notes'], prog)
             notes = re.sub(r'\s*Course Name ECTS Credits SU Credits Faculty.*$', '', sec['notes']).strip()
             db.execute('INSERT INTO categories VALUES (?,?,?,?,?,?,?,?)', (prog, term, cid, sec['name'], None, float(su) if su not in ('-', '') else None, None, notes))
