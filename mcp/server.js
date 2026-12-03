@@ -84,7 +84,7 @@ function setup(a){
   if(gradN) readAs.graduate_by = regs[gradN - 1].label + ` (term ${gradN})`;
   if(mainBy) readAs.finish_main_by = regs[mainBy - 1].label + ` (term ${mainBy})`;
   E.setState(S);
-  E.setDone((a.completed || []).map(normCode));
+  E.setDone([]);
   E.setFav((a.starred || []).map(normCode));
   const models = E.currentModels(); E.setModels(models);
   return {S, models, readAs};
@@ -130,7 +130,6 @@ function planReport(S, models, terms, place, opts = {}){
     admit_term: E.termLabel(S.termA), requirements_catalog_term: E.termLabel(models[0].term),
     doable: issues.length === 0, graduating: lastT ? lastT.label : null, main_major: mainInfo, issues,
     terms_read_as: opts.readAs,
-    completed: entries.filter(([, i]) => i === -2).map(([c]) => c),
     terms: byTerm.filter(x => { const t = terms.find(y => y.label === x.term); return x.courses.length || (t.idx >= E.planStart() && t.idx <= last); }),
     warnings: warnings.length ? warnings : undefined,
     requirements: reqs,
@@ -141,7 +140,7 @@ function planReport(S, models, terms, place, opts = {}){
 }
 function planLink(S, place, terms){
   const payload = {ui: {progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, gradN: S.gradN, mainBy: S.mainBy, mode: 'cols'},
-    done: [...new Set(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c))], place, nReg: S.gradN || terms.filter(t => t.regular).length};
+    done: [], place, nReg: S.gradN || terms.filter(t => t.regular).length};
   const b64 = Buffer.from(JSON.stringify(payload)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const base = SITE_URL + '/';
   return base + '#import=' + b64;
@@ -210,17 +209,19 @@ const nRegOf = (S, models) => S.gradN || (models.length > 1 && models[1].kind ==
 function argsFromUI(ui, done){
   const regs = E.termSeq(ui.termA, 20, false); const tc = i => i == null || !regs[i] ? undefined : `${regs[i].year}${regs[i].season === 'F' ? '01' : '02'}`;
   return {program: ui.progA, admit_term: ui.termA, second_program: ui.second === 'none' ? undefined : ui.progB, second_type: {none: 'none', dm: 'double_major', minor: 'minor'}[ui.second],
-    max_su_per_term: ui.maxCr, summer_terms: ui.summer, international_student: ui.intl, completed: done || [],
+    max_su_per_term: ui.maxCr, summer_terms: ui.summer, international_student: ui.intl, 
     graduate_by: ui.gradN ? tc(ui.gradN - 1) : undefined, finish_main_by: ui.mainBy ? tc(ui.mainBy - 1) : undefined};
 }
 // a saved plan record -> engine state, models, terms and placement
 function openRecord(rec){
   const d = cleanData(rec.data || {}); const ui = {...UI_DEFAULTS, ...(d.ui || {})};
   if(!ui.progA || !ui.termA) fail(`Plan "${rec.name}" has no program or admit term yet. Set them with update_plan (program, admit_term).`);
-  E.setState(ui); E.setDone(d.done || []); E.setFav(d.fav || []);
+  E.setState(ui); E.setDone([]); E.setFav(d.fav || []);
   const models = E.currentModels(); E.setModels(models);
   const key = planKeyOf(ui); let saved = d['plan:' + key];
   const nReg = (saved && saved.nReg) || nRegOf(ui, models);
+  // plans from before the Completed column was removed get rebuilt so every course sits in a semester
+  if(saved && Object.values(saved.place || {}).some(i => i === -2)) saved = null;
   if(!saved || saved.summer !== ui.summer) saved = {place: E.balancedPlan(models, E.termsFor(nReg), {}), summer: ui.summer, nReg, locked: [], key};
   return {ui, d, models, nReg, saved, place: {...saved.place}};
 }
@@ -232,7 +233,8 @@ async function plannerBox(ctx, a){
 const findPlan = (box, id) => { const p = box.plans[id] && !box.plans[id].deleted ? box.plans[id] : Object.values(box.plans).find(x => !x.deleted && x.name.toLowerCase() === String(id || '').toLowerCase());
   if(!p) fail(`No plan "${id}". Use list_my_plans to see plan ids.`); return p; };
 async function saveRecord(code, box, rec, ui, models, nReg, place, fav, locked){
-  const done = [...new Set(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c))];
+  Object.keys(place).forEach(c => { if(place[c] === -2) delete place[c]; });
+  const done = [];
   const key = planKeyOf(ui);
   rec.data = {...(rec.data || {}), ui, done, fav: fav || (rec.data && rec.data.fav) || [], ['plan:' + key]: {place, summer: ui.summer, nReg, locked: locked || [], key}};
   rec.summary = summaryOf(ui); rec.updated = Math.max(Date.now(), (rec.updated || 0) + 1); rec.rev = ++box.rev; delete rec.deleted;
@@ -246,19 +248,17 @@ function generateCore(a){
   const nReg = nRegOf(S, models);
   const terms = E.termsFor(nReg);
   const place = E.balancedPlan(models, terms, {});
-  (a.completed || []).map(normCode).forEach(c => { if(!(c in place)) place[c] = -2; });
   const r = planReport(S, models, terms, place, {readAs});
   return {S, models, nReg, place, report: r};
 }
-// "Fall 2026", "Spring 2026-2027", "Summer 2027", "202601" or "completed" -> term index
+// "Fall 2026", "Spring 2026-2027", "Summer 2027" or "202601" -> term index
 function termIndex(label, terms, admit){
   const lbl = String(label || '').trim();
-  if(/^(completed|done|passed)$/i.test(lbl)) return -2;
   const sm = lbl.match(/^summer\s*(\d{2,4})(?:\s*[-/]\s*(\d{2,4}))?$/i);
   let idx = -1;
   if(sm){ let y = +sm[1]; if(y < 100) y += 2000; const y0 = sm[2] ? y : y - 1; idx = terms.findIndex(x => !x.regular && x.year === y0); }
   else { const c = termCode(lbl); idx = terms.findIndex(x => x.regular && `${x.year}${x.season === 'F' ? '01' : '02'}` === c); }
-  if(idx < 0) fail(`Term "${label}" is not in the plan (admit ${E.termLabel(admit)}). Use e.g. "Fall 2026", "Spring 2026-2027", "Summer 2027" or "completed".${sm ? ' Summer terms need summer_terms: true.' : ''}`);
+  if(idx < 0) fail(`Term "${label}" is not in the plan (admit ${E.termLabel(admit)}). Use e.g. "Fall 2026", "Spring 2026-2027", "Summer 2027".${sm ? ' Summer terms need summer_terms: true.' : ''}`);
   return idx;
 }
 // ---------- tools ----------
@@ -272,7 +272,6 @@ const programProps = {
 };
 const planProps = {
   ...programProps,
-  completed: {type: 'array', items: {type: 'string'}, description: 'Course codes already passed, e.g. ["MATH 101", "CS 201"].'},
   starred: {type: 'array', items: {type: 'string'}, description: 'Elective courses the student wants; the plan includes them (and their prerequisites).'},
   finish_main_by: {type: 'string', description: 'Double major only: term by which the MAIN major must be complete (default: its 8th term, e.g. for scholarship rules). Main-major courses are scheduled first.'},
   graduate_by: {type: 'string', description: 'Target graduation term, e.g. "Spring 2030". Default: 8 terms (10 for a double major).'},
@@ -338,7 +337,6 @@ const TOOLS = [
     run(a){
       const {S, models, readAs} = setup(a);
       const terms = E.termsFor(30); const place = {};
-      (a.completed || []).forEach(c => { place[normCode(c)] = -2; });
       const unknown = []; const order = []; const seenIdx = new Set(); const termWarn = [];
       (a.plan || []).forEach(t => {
         const lbl = String(t.term).trim(); let idx = -1;
@@ -382,7 +380,7 @@ const TOOLS = [
       return {plan_id: id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(id), ...r}; }},
   {name: 'update_plan', title: 'Edit a saved plan', description: 'Edits a plan in My plans: rename it, move or add courses to terms, remove courses or elective slots, or change settings (program, minor, terms, SU cap...). Changing a setting or regenerate: true rebuilds the schedule (courses moved by the student are not kept). Returns the updated plan with any problems.',
     inputSchema: {type: 'object', properties: {plan_id: {type: 'string', description: 'From list_my_plans (the plan name also works).'}, name: {type: 'string', description: 'New name.'},
-      move: {type: 'array', description: 'Put courses in a term (adds them if missing). term "completed" marks a course as passed.', items: {type: 'object', properties: {course: {type: 'string', description: 'Course code or a slot_id from the plan'}, term: {type: 'string', description: 'e.g. "Fall 2027", "Spring 2027-2028", "Summer 2028" or "completed"'}}, required: ['course', 'term']}},
+      move: {type: 'array', description: 'Put courses in a term (adds them if missing).', items: {type: 'object', properties: {course: {type: 'string', description: 'Course code or a slot_id from the plan'}, term: {type: 'string', description: 'e.g. "Fall 2027", "Spring 2027-2028", "Summer 2028" or "completed"'}}, required: ['course', 'term']}},
       remove: {type: 'array', items: {type: 'string'}, description: 'Course codes or slot_ids to take out of the plan.'},
       regenerate: {type: 'boolean', description: 'Rebuild the schedule from the settings.'},
       ...planProps, planner_code: CODE_PROP}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: false},
@@ -401,7 +399,6 @@ const TOOLS = [
       (a.remove || []).forEach(c => { const k = String(c).startsWith('#') ? c : normCode(c); if(!(k in place)) unknown.push(k); delete place[k]; });
       if(unknown.length) fail(`Not in the plan or not a course: ${unknown.join(', ')}. Use get_my_plan for codes and slot_ids.`);
       if(a.name) rec.name = String(a.name).slice(0, 60);
-      E.setDone(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c));
       await saveRecord(code, box, rec, ui, models, nReg, place, fav, locked);
       const r = planReport(ui, models, terms, place, {link: false, readAs});
       return {plan_id: rec.id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(rec.id), ...r}; }},
@@ -428,7 +425,7 @@ const planLinkBase = () => SITE_URL + '/';
 const courseUrl = c => { const [s, n] = c.split(' '); return `https://www.sabanciuniv.edu/en/prospective-students/degree-detail?sabanci_www.p_get_courses?levl_code=UG&subj_code=${s}&crse_numb=${n}&lang=eng`; };
 
 const INSTRUCTIONS = 'Sabancı University course planner (CS, EE, ME majors; Physics and Math minors). Use list_programs first if unsure of codes. ' +
-  'Terms: "Fall 2025" = fall of 2025-2026; "Spring 2026" = spring of 2025-2026 (calendar year); "Summer 2026" = the summer after it. Writing the academic year ("Spring 2026-2027") avoids mistakes. Every result has terms_read_as: check it matches what the student meant. Ask the student for their admit term, completed courses before generating a plan. ' +
+  'Terms: "Fall 2025" = fall of 2025-2026; "Spring 2026" = spring of 2025-2026 (calendar year); "Summer 2026" = the summer after it. Writing the academic year ("Spring 2026-2027") avoids mistakes. Every result has terms_read_as: check it matches what the student meant. Ask the student for their admit term before generating a plan. ' +
   'After generate_plan or check_plan, give the student the open_in_planner link so they can see and edit the plan as a flowchart. ' +
   'Saved plans: generate_plan and create_plan save into the student\'s My plans on the website, and list_my_plans, get_my_plan, update_plan and delete_plan read and change them; their browser updates by itself within seconds, so do not ask them to click links or open the site in a browser of your own. To change an existing plan use update_plan, never a new plan. If a tool says there is no planner code, ask the student for the code shown under "Connect your AI" on the website. Data is scraped from sabanciuniv.edu and can be out of date; tell students to confirm with their advisor.';
 

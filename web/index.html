@@ -139,7 +139,6 @@ svg.arrows path.bad{stroke:var(--warn);stroke-opacity:.9;stroke-dasharray:4 3}
 .col-tools button.lock{flex:0 0 32px}
 .col-tools button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg);border-color:var(--accent)}
 .col-tools button:disabled{opacity:.4;cursor:not-allowed}
-.course.done{opacity:.7}.course.done .code::after{content:" ✓";color:var(--done)}
 .col-tools .edit-past{flex:1}
 .col-h .now{font-style:normal;font-size:11px;font-weight:600;color:var(--accent);margin-left:6px;margin-right:auto}
 .col.locked{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
@@ -258,7 +257,6 @@ svg.map .edge.hl{stroke:var(--accent);stroke-width:2.4}
 svg.map.focus .node:not(.rel){opacity:.28}
 svg.map.focus .edge:not(.hl){opacity:.15}
 svg.map .slash{stroke-width:3.2;stroke-linecap:round}
-svg.map .slash.done{stroke:var(--done)}
 svg.map .slash.want{stroke:var(--want)}
 svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px;font-weight:700}
 .btn.small{padding:5px 11px;font-size:.8rem}
@@ -377,7 +375,7 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
 (() => {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-// Several saved plans: each plan keeps its own settings, stars, completed courses and edits under suplan:p:<id>:.
+// Several saved plans: each plan keeps its own settings, stars and edits under suplan:p:<id>:.
 const gstore = {
   get(k, d){ try{ const v = localStorage.getItem('suplan:'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('suplan:'+k, JSON.stringify(v)); }catch(e){} }
@@ -394,7 +392,8 @@ function planChanged(){ clearTimeout(planChanged.t); planChanged.t = setTimeout(
 let D = null;           // data.json
 let S = store.get('ui', {progA:'BSCS', termA:null, second:'none', progB:'BSEE', view:'sep', maxCr:19, summer:false, arrows:true, pool:null});
 let FAV = new Set(store.get('fav', []).filter(c => typeof c === 'string' && c));
-let DONE = new Set(store.get('done', []).filter(c => typeof c === 'string' && c));   // drop junk (a null once got saved here)
+// The board only has semester columns: there is no completed-course list any more. DONE stays empty so the engine's old checks are inert.
+let DONE = new Set();
 let selected = null;
 
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'), 1800); };
@@ -573,9 +572,7 @@ function placeholders(models, chosen){
   }
   return ph;
 }
-// Terms before the current term are only skipped once the user has recorded completed courses;
-// otherwise the plan starts at the admit term so the earlier terms show what should have been taken.
-// Plans always start at the admit term; completed courses sit in the Completed column.
+// Plans always start at the admit term.
 function planStart(){ return 0; }
 // Courses the main major needs on its own: its required list, its own elective slots, the HUM slot and University courses.
 function isMainCourse(models, c){
@@ -904,7 +901,7 @@ function render(){
     const sc = document.createElement('div'); sc.className = 'board-scroll';
     const board = document.createElement('div'); board.className = 'board';
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.classList.add('arrows'); board.appendChild(svg);
-    const cols = [{idx:-2, label:'Completed', regular:true, season:null}, ...terms, {idx:-1, label:'Unplaced', regular:true, season:null}];
+    const cols = [...terms, {idx:-1, label:'Unplaced', regular:true, season:null}];
     cols.forEach(t => {
       const items = used.filter(([,i]) => i === t.idx).map(([c])=>c);
       if(t.idx < 0 && !items.length) return;
@@ -912,7 +909,7 @@ function render(){
       if(!t.regular && !items.length && !S.summer) return;
       const col = document.createElement('div'); col.className = 'col' + (t.regular ? '' : ' summer'); col.dataset.idx = t.idx;
       const cr = items.reduce((a,c)=>a+creditOf(c),0);
-      const reg = t.idx>=0 && t.regular ? `Term ${terms.slice(0,t.idx+1).filter(x=>x.regular).length}` : (t.idx===-1?'Needs a term':t.idx===-2?'Already taken':'Optional');
+      const reg = t.idx>=0 && t.regular ? `Term ${terms.slice(0,t.idx+1).filter(x=>x.regular).length}` : (t.idx===-1?'Needs a term':'Optional');
       const locked = isLocked(t.idx);
       if(locked) col.classList.add('locked');
       col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b><span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
@@ -922,7 +919,7 @@ function render(){
         const info = courseInfo(code, models);
         const warns = validate(code, t.idx, terms, PLAN.place);
         const el = document.createElement('div');
-        el.className = `course ${info.cls}${DONE.has(code)?' done':''}${info.ph?' ph':''}${warns.length?' bad':''}${selected===code?' sel':''}`;
+        el.className = `course ${info.cls}${info.ph?' ph':''}${warns.length?' bad':''}${selected===code?' sel':''}`;
         el.tabIndex = 0; el.draggable = !locked; el.dataset.code = code; el.setAttribute('role','button');
         el.setAttribute('aria-label', `${info.code} ${info.name}, ${info.cr} SU credits${warns.length?', has warnings':''}`);
         const tags = models.length>1 && !info.ph && info.owners && info.owners.length ? `<span class="tags">${info.owners.map(p=>`<i>${esc(D.short[p]||p)}</i>`).join('')}</span>` : '';
@@ -1065,7 +1062,7 @@ function renderMap(g, models, host){
   const mapKey = planKey() + '|' + g.title + '|' + (S.mapScope||'plan');
   const block = document.createElement('div'); block.className = 'board-block';
   const planned = nodes.filter(c => PLAN.place[c] != null && PLAN.place[c] !== -2).length;
-  block.innerHTML = `<div class="board-head"><h2>${esc(g.title)}</h2><span class="meta">${esc(g.sub)} · ${nodes.length} courses, ${planned} in your plan, ${[...DONE].filter(c=>nodes.includes(c)).length} completed</span>
+  block.innerHTML = `<div class="board-head"><h2>${esc(g.title)}</h2><span class="meta">${esc(g.sub)} · ${nodes.length} courses, ${planned} in your plan</span>
     <span class="seg" role="group" aria-label="Courses shown on the map" style="margin-left:auto"><button data-scope="plan" aria-pressed="${S.mapScope!=='all'}">My plan</button><button data-scope="all" aria-pressed="${S.mapScope==='all'}">All core &amp; area electives</button></span></div>`;
   block.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => { S.mapScope = b.dataset.scope; saveUI(); render(); });
   const wrap = document.createElement('div'); wrap.className = 'map-wrap';
@@ -1101,16 +1098,15 @@ function renderMap(g, models, host){
       ${icons.map((x,i)=>`<use href="#${SEASON_ICON[x]}" x="${8 + i*14}" y="${NH-14}" width="11" height="11"/>`).join('')}
       <text class="cr" x="${NW-8}" y="${NH-5}" text-anchor="end">${info.cr} SU</text>
       ${FAV.has(c) ? `<use href="#i-star" x="${NW-18}" y="5" width="12" height="12" style="fill:var(--want)"/>` : ''}
-      ${DONE.has(c) ? `<line class="slash done" x1="${NW*0.18}" y1="${NH+6}" x2="${NW*0.62}" y2="-6"/>` : ''}
       ${FAV.has(c) && !DONE.has(c) ? `<line class="slash want" x1="${NW*0.38}" y1="${NH+6}" x2="${NW*0.82}" y2="-6"/>` : ''}
     </g>`;
   });
   svg += `</g></svg>`;
   wrap.innerHTML = svg + `<div class="map-tools-legend" hidden><div class="row"><i></i>Prerequisite (and)</div><div class="row"><i class="or"></i>Alternative (or)</div>
-    <div class="row"><b class="slash" style="background:var(--done)"></b>Completed</div><div class="row"><b class="slash" style="background:var(--want)"></b>Wanted (starred)</div>
-    <div class="row">Dashed box: not in your plan</div><div class="row">Double-click: mark completed</div></div>
+    <div class="row"><b class="slash" style="background:var(--want)"></b>Wanted (starred)</div>
+    <div class="row">Dashed box: not in your plan</div></div>
     <div class="map-tools"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Fit to screen">⤢</button></div>`;
-  block.insertAdjacentHTML('beforeend', `<div class="map-legend"><span class="row"><i></i>Prerequisite (and)</span><span class="row"><i class="or"></i>Alternative (or)</span><span class="row"><b class="slash" style="background:var(--done)"></b>Completed</span><span class="row"><b class="slash" style="background:var(--want)"></b>Wanted (starred)</span><span class="row">Dashed box: not in your plan</span><span class="row">Double-click a box: mark completed</span></div>`);
+  block.insertAdjacentHTML('beforeend', `<div class="map-legend"><span class="row"><i></i>Prerequisite (and)</span><span class="row"><i class="or"></i>Alternative (or)</span><span class="row"><b class="slash" style="background:var(--want)"></b>Wanted (starred)</span><span class="row">Dashed box: not in your plan</span></div>`);
   block.appendChild(wrap); host.appendChild(block);
   const svgEl = wrap.querySelector('svg');
   const fit = (all) => { const r = wrap.getBoundingClientRect(); let k = Math.min(r.width / L.width, r.height / L.height, 1.1);
@@ -1126,7 +1122,6 @@ function renderMap(g, models, host){
   wrap.addEventListener('pointerdown', ev => { if(ev.target.closest('.map-tools')) return; drag = {x: ev.clientX, y: ev.clientY, moved: false, id: ev.pointerId}; });
   wrap.addEventListener('pointermove', ev => { if(!drag || drag.id !== ev.pointerId) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if(!drag.moved && Math.hypot(dx,dy) < 4) return; if(!drag.moved){ drag.moved = true; wrap.setPointerCapture(ev.pointerId); wrap.classList.add('panning'); } const v = MAP_VIEW[mapKey]; v.x -= dx / v.k; v.y -= dy / v.k; drag.x = ev.clientX; drag.y = ev.clientY; apply(); });
   wrap.addEventListener('pointerup', ev => { if(!drag) return; const moved = drag.moved; drag = null; wrap.classList.remove('panning'); if(moved) return; const n = ev.target.closest && ev.target.closest('.node'); if(n){ selected = selected === n.dataset.code ? null : n.dataset.code; render(); } else if(selected){ selected = null; render(); } });
-  wrap.addEventListener('dblclick', ev => { const n = ev.target.closest('.node'); if(!n) return; selected = n.dataset.code; toggleDone(n.dataset.code); render(); });
   wrap.addEventListener('keydown', ev => { const n = ev.target.closest && ev.target.closest('.node'); if(n && (ev.key==='Enter'||ev.key===' ')){ ev.preventDefault(); selected = n.dataset.code; render(); } });
 }
 
@@ -1155,8 +1150,7 @@ function feasibilityHTML(models, terms){
   models.forEach(m => evalProgram(m, codes, models).forEach(r => { if(!r.ok) issues.push(`${models.length>1 ? (D.short[m.prog]||m.prog)+' ' : ''}${r.name}: ${fmt(r.have)}/${fmt(r.need)} ${r.unit}`); }));
   const remaining = entries.filter(([c,i]) => i !== -2 && !DONE.has(c)).reduce((a,[c]) => a + creditOf(c), 0);
   const avg = remaining / Math.max(1, nReg);
-  const doneSU = entries.filter(([c,i]) => i === -2 || DONE.has(c)).reduce((a,[c]) => a + creditOf(c), 0);
-  const head = `${remaining} SU still to take${doneSU ? ` (plus ${doneSU} SU completed)` : ''} over ${nReg} regular terms${S.summer ? ' plus summers' : ''}, about ${avg.toFixed(1)} SU per term, graduating ${last.label}`;
+  const head = `${remaining} SU still to take over ${nReg} regular terms${S.summer ? ' plus summers' : ''}, about ${avg.toFixed(1)} SU per term, graduating ${last.label}`;
   if(!issues.length) return `<div class="feas ok" role="status"><span><b>Doable.</b> ${esc(head)}.</span></div>`;
   const hint = unplaced.length || chain > nReg || issues.length ? ' Generate the plan again to add elective slots, pick a later graduation term, raise Max SU / term, or turn on summer terms.' : '';
   return `<div class="feas bad" role="alert"><span><b>Not doable as planned.</b> ${esc(head)}.${esc(hint)}</span><ul>${issues.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
@@ -1239,24 +1233,17 @@ function renderDetail(models, terms){
       ${c.co ? `<dt>Corequisite</dt><dd>${chips(c.co)}</dd>` : ''}
       ${c.gen ? `<dt>Notes</dt><dd>${esc(c.gen)}</dd>` : ''}
       <dt>Unlocks</dt><dd>${unlocks.length ? unlocks.map(u=>`<span class="chip" data-goto="${esc(u)}">${esc(u)}</span>`).join('') : '—'}</dd>
-      <dt>Term</dt><dd><select id="moveSel" aria-label="Move to term">${idx==null?'<option value="">Not in plan</option>':''}${opts}<option value="-1" ${idx===-1?'selected':''}>Unplaced</option>${idx===-2?'<option value="-2" selected>Completed</option>':''}</select></dd>
+      <dt>Term</dt><dd><select id="moveSel" aria-label="Move to term">${idx==null?'<option value="">Not in plan</option>':''}${opts}<option value="-1" ${idx===-1?'selected':''}>Unplaced</option></select></dd>
     </dl>
     <div class="note">Offering history (last years)</div><div class="offer-grid">${grid || '<span class="y">No offering data</span>'}</div>
     ${c.d ? `<p>${esc(c.d)}${c.d.length>=340?'…':''}</p>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       <button class="btn" id="dStar">${FAV.has(code)?'Unstar':'Star'}</button>
-      <button class="btn" id="dDone">${DONE.has(code)?'Not completed':'Mark completed'}</button>
       <button class="btn" id="dToggle">${idx!=null?'Remove from plan':'Add to plan'}</button>
       <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.sabanciuniv.edu/en/prospective-students/degree-detail?sabanci_www.p_get_courses?levl_code=UG&subj_code=${encodeURIComponent(code.split(' ')[0])}&crse_numb=${encodeURIComponent(code.split(' ')[1]||'')}&lang=eng">Official page</a>
     </div>`;
 }
 
-// DONE is the list of completed courses; they sit in the Completed column. Unmarking one plans it again.
-function toggleDone(code){
-  if(!code) return;
-  if(DONE.has(code)){ DONE.delete(code); delete PLAN.place[code]; store.set('done', [...DONE]); addToPlan(code); }
-  else { DONE.add(code); PLAN.place[code] = -2; store.set('done', [...DONE]); savePlan(); }
-}
 function addToPlan(code, from){
   const {terms} = ensurePlan(false); if(from == null) from = planStart();
   // earliest term after its prerequisites and in an offered season
@@ -1298,7 +1285,6 @@ document.addEventListener('click', ev => {
   const tab = ev.target.closest('[data-pool]'); if(tab){ poolFilter = tab.dataset.pool; S.pool = poolFilter; render(); return; }
   const go = ev.target.closest('[data-goto]'); if(go){ selected = go.dataset.goto; render(); document.querySelector(`.course[data-code="${CSS.escape(selected)}"]`)?.scrollIntoView({block:'nearest', inline:'center', behavior:'smooth'}); return; }
   if(ev.target.id==='dStar'){ if(selected){ toggleFav(selected); render(); } return; }
-  if(ev.target.id==='dDone'){ if(selected){ toggleDone(selected); render(); } return; }
   if(ev.target.id==='dToggle' && selected){ if(selected in PLAN.place){ delete PLAN.place[selected]; savePlan(); } else addToPlan(selected); render(); return; }
 });
 document.addEventListener('keydown', ev => { if((ev.key==='Enter'||ev.key===' ') && ev.target.classList?.contains('course')){ ev.preventDefault(); ev.target.click(); } });
@@ -1542,7 +1528,6 @@ function importFromHash(){
     const b = atob(m[1].replace(/-/g,'+').replace(/_/g,'/'));
     const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, ch => ch.charCodeAt(0))));
     Object.assign(S, j.ui || {}); saveUI();
-    if(j.done){ DONE = new Set(j.done); store.set('done', [...DONE]); }
     if(j.fav){ FAV = new Set(j.fav); store.set('fav', [...FAV]); }
     if(j.place) store.set('plan:'+planKey(), {place: j.place, summer: S.summer, nReg: j.nReg, locked: j.locked || [], key: planKey()});
     const plans = getPlans(); plans.unshift({id: NS, name: 'Plan from your AI', created: Date.now(), updated: Date.now(), summary: planSummary()}); setPlans(plans);
@@ -1574,14 +1559,12 @@ function bindControls(){
   fillTerms(); syncControls();
   const onChange = () => { saveUI(); syncControls(); selected = null; render(); };
   $('#progA').onchange = e => { S.progA = e.target.value; fillB(); fillTerms(); onChange(); };
-  // A new admit term means a different term history: completed courses, confirmed terms and locks from the old one
-  // no longer line up, so they are cleared and the plan is built fresh.
+  // A new admit term means a different term history: locks from the old one no longer line up, so the plan is built fresh.
   $('#termA').onchange = e => {
     S.termA = e.target.value;
-    const had = DONE.size; DONE = new Set(); store.set('done', []); PLAN = null;
+    PLAN = null;
     store.set('plan:' + planKey(), null);   // drop a stale saved plan (and its locks) for this admit term
     onChange();
-    if(had) toast(`Admit term changed: ${had} completed course${had>1?'s were':' was'} cleared. Mark them again for the new term history.`);
   };
   $('#secondType').onchange = e => { S.second = e.target.value; fillB(); onChange(); };
   $('#progB').onchange = e => { S.progB = e.target.value; onChange(); };
@@ -1636,6 +1619,10 @@ applyTheme();
       const cl = S.fromCur; delete S.fromCur; delete S.curN; store.set('ui', S);
       if(cl){ const k = 'plan:' + planKey(); const pl = store.get(k, null); if(pl){ pl.locked = []; store.set(k, pl); } }
     }
+    // plans from before the Completed column was removed: forget the completed list and rebuild a plan that used it,
+    // so those courses go back into their normal semesters
+    if(store.get('done', []).length) store.set('done', []);
+    { const k = 'plan:' + planKey(); const pl = store.get(k, null); if(pl && Object.values(pl.place || {}).some(i => i === -2)) store.set(k, null); }
     bindControls(); render(); touchPlan();
   } else if(ROUTE === 'settings'){ showView('settingsView'); renderSettings(); renderSync(); }
   else { showView('homeView'); renderHome(); }
