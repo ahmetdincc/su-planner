@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>SU Flowchart Planner</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -132,6 +133,9 @@ svg.arrows path.bad{stroke:var(--warn);stroke-opacity:.9;stroke-dasharray:4 3}
 .col-tools button.lock{flex:0 0 32px}
 .col-tools button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg);border-color:var(--accent)}
 .col-tools button:disabled{opacity:.4;cursor:not-allowed}
+.course.done{opacity:.7}.course.done .code::after{content:" ✓";color:var(--done)}
+.col-h .now.done{color:var(--ok)}
+.col-tools .edit-past{flex:1}
 .col-h .now{font-style:normal;font-size:11px;font-weight:600;color:var(--accent);margin-left:6px;margin-right:auto}
 .col.locked{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .col.locked .course{cursor:default}
@@ -855,16 +859,20 @@ function render(){
       const col = document.createElement('div'); col.className = 'col' + (t.regular ? '' : ' summer'); col.dataset.idx = t.idx;
       const cr = items.reduce((a,c)=>a+creditOf(c),0);
       const reg = t.idx>=0 && t.regular ? `Term ${terms.slice(0,t.idx+1).filter(x=>x.regular).length}` : (t.idx===-1?'Needs a term':t.idx===-2?'Already taken':'Optional');
-      const locked = isLocked(t.idx);
+      // a finished term: before the current term and every real course in it completed
+      const real = items.filter(c => !c.startsWith('#'));
+      const pastDoneCol = t.idx >= 0 && t.idx < curIdx() && real.length > 0 && real.length === items.length && real.every(c => DONE.has(c));
+      const locked = isLocked(t.idx) || pastDoneCol;
       if(locked) col.classList.add('locked');
-      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${(S.fromCur || S.curN != null) && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
-        (t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
+      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${pastDoneCol ? '<em class="now done">completed</em>' : (S.fromCur || S.curN != null) && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
+        (pastDoneCol ? `<div class="col-tools"><button class="edit-past" data-editpast="${t.idx}" title="Change which courses you passed in ${esc(t.label)}">Edit</button></div>` :
+         t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
         (addOpen === t.idx && !locked ? `<div class="add-panel"><input id="addQ" type="search" placeholder="Search code or name" aria-label="Find a course to add to ${esc(t.label)}" autocomplete="off"><div class="add-res"></div></div>` : '');
       items.sort((a,b) => (a.startsWith('#')-b.startsWith('#')) || a.localeCompare(b)).forEach(code => {
         const info = courseInfo(code, models);
         const warns = validate(code, t.idx, terms, PLAN.place);
         const el = document.createElement('div');
-        el.className = `course ${info.cls}${info.ph?' ph':''}${warns.length?' bad':''}${selected===code?' sel':''}`;
+        el.className = `course ${info.cls}${DONE.has(code)?' done':''}${info.ph?' ph':''}${warns.length?' bad':''}${selected===code?' sel':''}`;
         el.tabIndex = 0; el.draggable = !locked; el.dataset.code = code; el.setAttribute('role','button');
         el.setAttribute('aria-label', `${info.code} ${info.name}, ${info.cr} SU credits${warns.length?', has warnings':''}`);
         const tags = models.length>1 && !info.ph && info.owners && info.owners.length ? `<span class="tags">${info.owners.map(p=>`<i>${esc(D.short[p]||p)}</i>`).join('')}</span>` : '';
@@ -1192,6 +1200,46 @@ function renderDetail(models, terms){
     </div>`;
 }
 
+// "Mark earlier terms completed": a checklist of the courses in earlier terms that are not confirmed yet
+// (or, with onlyIdx, of one finished term to edit). Ticked = passed; unticked courses go back into the plan after the current term.
+function moveFwd(c, i, ci, terms){ const open = terms.filter(t => t.idx > ci && t.regular && !isLocked(t.idx)); PLAN.place[c] = open.length ? open[(moveFwd.k = (moveFwd.k || 0) + 1) % open.length].idx : -1; }
+function movePastSlots(ci, terms){ Object.entries(PLAN.place).forEach(([c,i]) => { if(c.startsWith('#') && i >= 0 && i < ci) moveFwd(c, i, ci, terms); }); }
+function openPast(onlyIdx){
+  const ci = curIdx(); const {terms} = ensurePlan(false); const edit = onlyIdx != null;
+  const pick = t => edit ? t.idx === onlyIdx : t.idx < ci && !isLocked(t.idx);
+  const past = terms.filter(pick).map(t => ({t, cs: Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && !c.startsWith('#')).map(([c]) => c).sort()})).filter(x => x.cs.length);
+  const slots = Object.entries(PLAN.place).filter(([c,i]) => c.startsWith('#') && i >= 0 && i < ci).length;
+  if(!past.length){
+    if(slots){ movePastSlots(ci, terms); savePlan(); render(); toast('Elective slots in earlier terms moved to upcoming terms'); }
+    else toast(edit ? 'No courses in this term' : 'Earlier terms are already confirmed. Use Edit on a finished term to change it.');
+    return;
+  }
+  $('#pastTitle').textContent = edit ? `What did you pass in ${terms[onlyIdx].label}?` : 'Which of these did you pass?';
+  $('#pastIntro').textContent = `Current term: ${terms[ci] ? terms[ci].label : '?'}. Untick anything you did not pass; it goes back into the plan after the current term.`;
+  $('#pastList').innerHTML = past.map(x => `<section><h3>${esc(x.t.label)}</h3>${x.cs.map(c => `<label><input type="checkbox" data-past="${esc(c)}" ${!edit || DONE.has(c) ? 'checked' : ''}><b>${esc(c)}</b><span>${esc((D.courses[c]||{}).n || '')}</span></label>`).join('')}</section>`).join('');
+  $('#pastSlots').textContent = slots ? `${slots} elective slot${slots>1?'s':''} placed in earlier terms will move to upcoming terms. Add the electives you actually took with Add on their term.` : '';
+  const dlg = $('#pastDlg'); let ok = false;
+  dlg.onclose = () => { if(!ok && slots){ movePastSlots(ci, terms); savePlan(); render(); } };   // a finished term keeps no slots, even on cancel
+  dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
+  $('#pastCancel').onclick = () => dlg.close();
+  $('#pastOk').onclick = () => {
+    ok = true; dlg.close(); let n = 0; const back = [];
+    document.querySelectorAll('#pastList [data-past]').forEach(b => { const c = b.dataset.past; if(b.checked){ if(!DONE.has(c)){ DONE.add(c); n++; } } else { if(DONE.has(c)) DONE.delete(c); delete PLAN.place[c]; back.push(c); } });
+    PLAN.locked = PLAN.locked || [];
+    past.forEach(x => { if(!PLAN.locked.includes(x.t.idx)) PLAN.locked.push(x.t.idx); });
+    if(!edit) terms.forEach(t => { if(t.idx < ci && !PLAN.locked.includes(t.idx)) PLAN.locked.push(t.idx); });
+    movePastSlots(ci, terms);
+    // the current term is in progress: lock it only if it holds real courses and no elective slots
+    const nowItems = Object.entries(PLAN.place).filter(([,i]) => i === ci);
+    if(!edit && nowItems.length && !nowItems.some(([c]) => c.startsWith('#')) && !PLAN.locked.includes(ci)) PLAN.locked.push(ci);
+    S.fromCur = true; saveUI();
+    store.set('done', [...DONE]); savePlan();
+    back.forEach(c => addToPlan(c, ci + 1));
+    render();
+    const full = back.filter(c => PLAN.place[c] === -1).length;
+    toast(`${n} course${n===1?'':'s'} marked completed${back.length ? `, ${back.length} moved back into the plan` : ''}.${full ? ` ${full} did not fit under the SU limit: press Generate plan to rebalance.` : ''}`);
+  };
+}
 // ---------- interactions ----------
 function toggleFav(code){ FAV.has(code) ? FAV.delete(code) : FAV.add(code); store.set('fav', [...FAV]); }
 // One model: DONE is the list of completed courses. A completed course sits in the Completed column or, as history,
@@ -1206,13 +1254,17 @@ function addToPlan(code, from){
   // earliest term after its prerequisites and in an offered season
   const s = seasonsOf(code); const e = preOf(code);
   let target = -1;
-  for(const t of terms){ if(t.idx < from) continue; if(!t.regular && !S.summer) continue; if(isLocked(t.idx)) continue; if(s && !s.has(t.season)) continue; if(evalExpr(e, x => PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && PLAN.place[x] < t.idx)){ target = t.idx; break; } }
+  for(const t of terms){ if(t.idx < from) continue; if(!t.regular && !S.summer) continue; if(isLocked(t.idx)) continue;
+    const load = Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && c !== code).reduce((a,[c]) => a + creditOf(c), 0);
+    if(load + creditOf(code) > (t.regular ? S.maxCr : 7)) continue; if(s && !s.has(t.season)) continue; if(evalExpr(e, x => PLAN.place[x] === -2 || PLAN.place[x] != null && PLAN.place[x] >= 0 && PLAN.place[x] < t.idx)){ target = t.idx; break; } }
   PLAN.place[code] = target; savePlan();
   toast(target>=0 ? `${code} added to ${terms[target].label}` : `${code} added to Unplaced`);
 }
 document.addEventListener('click', ev => {
   const at = ev.target.closest('[data-addterm]');
   if(at){ const i = +at.dataset.addterm; addOpen = addOpen === i ? null : i; render(); return; }
+  const ep = ev.target.closest('[data-editpast]');
+  if(ep){ openPast(+ep.dataset.editpast); return; }
   const lk = ev.target.closest('[data-lock]');
   if(lk){ const i = +lk.dataset.lock; PLAN.locked = PLAN.locked || []; if(PLAN.locked.includes(i)) PLAN.locked = PLAN.locked.filter(x => x !== i); else { PLAN.locked.push(i); if(addOpen === i) addOpen = null; } savePlan(); render(); toast(PLAN.locked.includes(i) ? 'Term locked. Generate plan will keep it as is.' : 'Term unlocked'); return; }
   const ac = ev.target.closest('[data-addcode]');
@@ -1537,34 +1589,7 @@ function bindControls(){
   $('#curN').onchange = e => { const old = curIdx(); S.curN = +e.target.value; saveUI(); render();
     // once earlier terms were confirmed, moving the current term forward asks which of the newly finished courses were passed
     if(S.fromCur && curIdx() > old) $('#pastDone').click(); };
-  $('#pastDone').onclick = () => {
-    const ci = curIdx(); const {terms} = ensurePlan(false);
-    const past = terms.filter(t => t.idx < ci).map(t => ({t, cs: Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && !c.startsWith('#')).map(([c]) => c).sort()})).filter(x => x.cs.length);
-    const slots = Object.entries(PLAN.place).filter(([c,i]) => c.startsWith('#') && i >= 0 && i < ci).length;
-    if(!past.length && !slots){ toast('No courses before the current term. Set Current term first if it is wrong.'); return; }
-    $('#pastIntro').textContent = `Current term: ${terms[ci] ? terms[ci].label : '?'}. Untick anything you did not pass; it goes back into the plan from the current term on.`;
-    $('#pastList').innerHTML = past.map(x => `<section><h3>${esc(x.t.label)}</h3>${x.cs.map(c => `<label><input type="checkbox" data-past="${esc(c)}" checked><b>${esc(c)}</b><span>${esc((D.courses[c]||{}).n || '')}</span></label>`).join('')}</section>`).join('');
-    $('#pastSlots').textContent = slots ? `${slots} elective slot${slots>1?'s':''} placed in earlier terms will move to upcoming terms. Add the electives you actually took with Add on their term.` : '';
-    const dlg = $('#pastDlg'); dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
-    $('#pastCancel').onclick = () => dlg.close();
-    $('#pastOk').onclick = () => {
-      dlg.close(); let n = 0; const back = [];
-      document.querySelectorAll('#pastList [data-past]').forEach(b => { const c = b.dataset.past; if(b.checked){ if(!DONE.has(c)){ DONE.add(c); n++; } } else { DONE.delete(c); delete PLAN.place[c]; back.push(c); } });
-      PLAN.locked = (PLAN.locked || []).filter(i => i >= ci);
-      terms.forEach(t => { if(t.idx < ci && !PLAN.locked.includes(t.idx)) PLAN.locked.push(t.idx); });
-      // past elective slots move to the first open terms after the current one
-      const open = terms.filter(t => t.idx > ci && t.regular && !PLAN.locked.includes(t.idx)); let k = 0;
-      Object.entries(PLAN.place).forEach(([c,i]) => { if(c.startsWith('#') && i >= 0 && i < ci){ PLAN.place[c] = open.length ? open[k++ % open.length].idx : -1; } });
-      // the current term is in progress: lock it only if it holds real courses and no elective slots
-      const nowItems = Object.entries(PLAN.place).filter(([,i]) => i === ci);
-      if(nowItems.length && !nowItems.some(([c]) => c.startsWith('#')) && !PLAN.locked.includes(ci)) PLAN.locked.push(ci);
-      S.fromCur = true; saveUI();
-      store.set('done', [...DONE]); savePlan();
-      back.forEach(c => addToPlan(c, ci + 1));
-      render();
-      toast(`${n} course${n===1?'':'s'} marked completed${back.length ? `, ${back.length} moved back into the plan` : ''}. Earlier terms locked.`);
-    };
-  };
+  $('#pastDone').onclick = () => openPast();
   $('#gradN').onchange = e => { S.gradN = +e.target.value; saveUI(); ensurePlan(true); render(); };
   $('#termA').addEventListener('change', fillGrad); $('#secondType').addEventListener('change', fillGrad);
   $('#maxCr').onchange = e => { S.maxCr = Math.max(9, Math.min(30, +e.target.value||19)); saveUI(); };
