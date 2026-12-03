@@ -256,7 +256,7 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
 <dialog id="aiDlg" aria-labelledby="aiTitle">
   <form method="dialog" class="ai-x"><button class="icon-btn" aria-label="Close">×</button></form>
   <h2 id="aiTitle">Use the planner from Claude or ChatGPT</h2>
-  <p>Copy this connector link, add it once in your AI app, then just ask, e.g. <em>“I'm CS, admitted Fall 2025, I passed MATH 101 and CS 201. Plan the rest with an EE double major.”</em></p>
+  <p>Copy this connector link, add it once in your AI app, then just ask, e.g. <em id="aiExample"></em></p>
   <div class="ai-copy"><input id="aiUrl" readonly aria-label="Connector link"><button class="btn primary" id="aiCopy">Copy</button></div>
   <div class="ai-steps">
     <section><h3>Claude</h3><ol><li>Open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Settings → Connectors</a></li><li>Add custom connector</li><li>Name it “SU Planner”, paste the link, Add</li></ol></section>
@@ -1207,7 +1207,17 @@ async function setupAI(){
   }
   if(!url) return;
   const btn = $('#aiBtn'), dlg = $('#aiDlg'); btn.hidden = false; $('#aiUrl').value = url;
-  btn.onclick = () => dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
+  const examples = [
+    '“I\'m Mechatronics, admitted Spring 2024. Which courses do I need before ME 403?”',
+    '“Plan Electronics Engineering for a Fall 2023 admit with a Physics minor, max 17 SU a term.”',
+    '“Can I take CS 412 next fall? I\'ve passed MATH 203 and MATH 212.”',
+    '“What are the core electives for Computer Science, Fall 2022 catalog?”',
+    '“Check my plan: Fall 2025 CS 204 and MATH 203, Spring 2026 CS 300 and CS 301.”',
+    '“Make me a Mechatronics plan with a Math minor that finishes in 8 terms, no summers.”',
+    '“Which EE courses are only offered in spring?”',
+    '“I want machine learning and robotics electives. Build an ME plan from Fall 2025.”'
+  ];
+  btn.onclick = () => { $('#aiExample').textContent = examples[Math.floor(Math.random() * examples.length)]; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); };
   $('#aiCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); }catch(e){ $('#aiUrl').select(); document.execCommand && document.execCommand('copy'); } toast('Connector link copied'); };
 }
 // A plan sent by an AI assistant through the MCP server arrives as #import=<base64url JSON>.
