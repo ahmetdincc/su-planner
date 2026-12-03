@@ -579,9 +579,9 @@ function placeholders(models, chosen){
 }
 // Terms before the current term are only skipped once the user has recorded completed courses;
 // otherwise the plan starts at the admit term so the earlier terms show what should have been taken.
-// Planning starts at the current term only when the student set a current term (or marked earlier terms completed);
-// marking single courses completed never moves the plan.
-const fromCurrent = () => !!(S.fromCur || S.curN != null);
+// Planning starts at the current term only once the earlier terms are confirmed (the "Mark earlier terms completed"
+// checklist, or an AI given the student's current term). Setting Current term alone or marking single courses never moves the plan.
+const fromCurrent = () => !!S.fromCur;
 function planStart(){ return fromCurrent() ? curIdx() : 0; }
 // Courses the main major needs on its own: its required list, its own elective slots, the HUM slot and University courses.
 function isMainCourse(models, c){
@@ -696,7 +696,7 @@ const curIdx = () => { const ts = termsFor(20).filter(t => t.regular); return (t
 // ---------- rendering ----------
 let CUR_MODELS = null;
 let PLAN = null;   // {place:{code:termIdx}}
-function ensurePlan(force, keepPast){
+function ensurePlan(force){
   const k = planKey();
   const saved = !force && store.get('plan:'+k, null);
   const models = currentModels(); CUR_MODELS = models;
@@ -706,7 +706,7 @@ function ensurePlan(force, keepPast){
   else {
     const prev = force && PLAN && PLAN.key === k ? PLAN : null;
     const locked = prev ? (prev.locked || []) : [];
-    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i) || (i >= 0 && i < planStart() && (keepPast ? !c.startsWith('#') : DONE.has(c)))) fixed[c] = i; });
+    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i) || (i >= 0 && i < planStart())) fixed[c] = i; });   // terms before the plan start are history, like locked ones
     const usable = termsFor(nReg).filter(t => t.idx < termsFor(nReg).length);
     PLAN = {place: balancedPlan(models, usable, fixed), summer: S.summer, nReg, locked, key: k};
     store.set('plan:'+k, PLAN);
@@ -838,7 +838,7 @@ function render(){
       const reg = t.idx>=0 && t.regular ? `Term ${terms.slice(0,t.idx+1).filter(x=>x.regular).length}` : (t.idx===-1?'Needs a term':t.idx===-2?'Already taken':'Optional');
       const locked = isLocked(t.idx);
       if(locked) col.classList.add('locked');
-      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${fromCurrent() && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
+      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${(S.fromCur || S.curN != null) && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
         (t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
         (addOpen === t.idx && !locked ? `<div class="add-panel"><input id="addQ" type="search" placeholder="Search code or name" aria-label="Find a course to add to ${esc(t.label)}" autocomplete="off"><div class="add-res"></div></div>` : '');
       items.sort((a,b) => (a.startsWith('#')-b.startsWith('#')) || a.localeCompare(b)).forEach(code => {
@@ -1179,7 +1179,7 @@ function toggleFav(code){ FAV.has(code) ? FAV.delete(code) : FAV.add(code); stor
 // in a term before the current one. Unmarking it (from either place) plans it again from the current term on.
 function toggleDone(code){
   if(!code) return;
-  if(DONE.has(code)){ DONE.delete(code); delete PLAN.place[code]; store.set('done', [...DONE]); addToPlan(code, curIdx()); }
+  if(DONE.has(code)){ DONE.delete(code); delete PLAN.place[code]; store.set('done', [...DONE]); addToPlan(code, curIdx() + 1); }
   else { DONE.add(code); const i = PLAN.place[code]; if(!(i >= 0 && i < curIdx())) PLAN.place[code] = -2; store.set('done', [...DONE]); savePlan(); }
 }
 function addToPlan(code, from){
@@ -1515,7 +1515,9 @@ function bindControls(){
   const fillCur = () => { const ts = termSeq(S.termA, 14, false); $('#curN').innerHTML = ts.map((t,i) => `<option value="${i}">${esc(t.label)} · term ${i+1}</option>`).join(''); $('#curN').value = curN(); };
   fillCur();
   $('#termA').addEventListener('change', () => { S.curN = null; fillCur(); });
-  $('#curN').onchange = e => { S.curN = +e.target.value; saveUI(); ensurePlan(true, true); render(); };   // earlier terms stay as they are, the rest is planned from the current term
+  $('#curN').onchange = e => { const old = curIdx(); S.curN = +e.target.value; saveUI(); render();
+    // once earlier terms were confirmed, moving the current term forward asks which of the newly finished courses were passed
+    if(S.fromCur && curIdx() > old) $('#pastDone').click(); };
   $('#pastDone').onclick = () => {
     const ci = curIdx(); const {terms} = ensurePlan(false);
     const past = terms.filter(t => t.idx < ci).map(t => ({t, cs: Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && !c.startsWith('#')).map(([c]) => c).sort()})).filter(x => x.cs.length);
