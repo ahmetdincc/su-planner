@@ -1,4 +1,8 @@
+<!doctype html>
+<html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>SU Flowchart Planner</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -6,6 +10,7 @@
 <style>
 /* Layout: sticky control bar, then a horizontally scrolling semester board (one column per term) with a side drawer for pools and course detail. */
 :root{
+  color-scheme:light; accent-color:var(--accent);
   --bg:#f6f4fb; --surface:#ffffff; --surface-2:#efecf7; --line:#ddd8ea; --fg:#2b2840; --muted:#6c6784; --accent:#7c6cd6; --accent-soft:#e7e2fb;
   --c-req:#cfe8ff; --c-req-ink:#2b5d8c;
   --c-uc:#ffe3cc; --c-uc-ink:#8a4b1c;
@@ -78,7 +83,8 @@ body{display:flex;min-height:100%;margin:0}
 .plan-new span{font-weight:600}
 .back{color:var(--muted);text-decoration:none;font-size:.85rem;white-space:nowrap}.back:hover{color:var(--fg)}
 .plan-name{font-family:var(--f-display);font-size:1.3rem;font-weight:700;border:1px solid transparent;background:transparent;border-radius:8px;padding:2px 6px;min-width:0;flex:1;max-width:520px;color:var(--fg)}
-.plan-name:hover,.plan-name:focus{border-color:var(--line);background:var(--surface-2);outline:none}
+.plan-name:hover,.plan-name:focus{border-color:var(--line);background:var(--surface-2)}
+.plan-name:focus:not(:focus-visible){outline:none}
 .settings-card{max-width:640px;display:flex;flex-direction:column;gap:18px}
 .settings-card h2{margin:0;font-size:1.1rem}
 .set-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.set-row.stack{flex-direction:column;align-items:stretch;gap:8px}
@@ -134,11 +140,10 @@ svg.arrows path.bad{stroke:var(--warn);stroke-opacity:.9;stroke-dasharray:4 3}
 .col-tools button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg);border-color:var(--accent)}
 .col-tools button:disabled{opacity:.4;cursor:not-allowed}
 .course.done{opacity:.7}.course.done .code::after{content:" ✓";color:var(--done)}
-.col-h .now.done{color:var(--ok)}
 .col-tools .edit-past{flex:1}
 .col-h .now{font-style:normal;font-size:11px;font-weight:600;color:var(--accent);margin-left:6px;margin-right:auto}
 .col.locked{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.col.locked .course,.col.finished .course{cursor:default}
+.col.locked .course{cursor:default}
 .add-panel{background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}
 .add-panel input{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.8rem}
 .add-res{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
@@ -213,12 +218,9 @@ aside{display:flex;flex-direction:column;gap:14px;min-width:0}
 .warnings{font-size:.8rem;color:var(--warn);display:flex;flex-direction:column;gap:4px;margin:0;padding-left:16px}
 .empty{color:var(--muted);font-size:.85rem}
 .ai-btn{background:var(--accent-soft);border-color:var(--accent);color:var(--fg);font-size:.8rem;padding:4px 12px;vertical-align:middle}
-#aiDlg,#pastDlg{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);max-width:min(560px,calc(100vw - 32px));padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.2)}
-#pastDlg::backdrop,#aiDlg::backdrop{background:rgba(20,18,30,.35)}
-#aiDlg h2,#pastDlg h2{margin:0 28px 8px 0;font-size:1.15rem}#pastDlg p{margin:0 0 10px;color:var(--muted);font-size:.88rem}
-.past-list{max-height:min(50vh,420px);overflow:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
-.past-list h3{margin:0 0 4px;font-size:.85rem}.past-list label{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:.86rem;cursor:pointer}.past-list label b{font-family:var(--f-mono);font-size:.8rem;min-width:72px}
-.past-btns{display:flex;justify-content:flex-end;gap:8px}#aiDlg h3{margin:0 0 4px;font-size:.9rem}
+#aiDlg{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);max-width:min(560px,calc(100vw - 32px));padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.2)}
+#aiDlg::backdrop{background:rgba(20,18,30,.35)}
+#aiDlg h2{margin:0 28px 8px 0;font-size:1.15rem}
 #aiDlg p{margin:0 0 12px;color:var(--muted);font-size:.88rem;line-height:1.45}
 .ai-x{position:absolute;top:10px;right:12px}.ai-x button{border:0;background:transparent;font-size:1.4rem;line-height:1;color:var(--muted);cursor:pointer}
 .ai-copy{display:flex;gap:8px;margin:0 0 14px}.ai-copy input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:var(--surface-2);color:var(--fg);font-family:var(--f-mono);font-size:.8rem}
@@ -278,15 +280,7 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
   </defs>
 </svg>
 
-<dialog id="pastDlg" aria-labelledby="pastTitle">
-  <form method="dialog" class="ai-x"><button class="icon-btn" aria-label="Close">×</button></form>
-  <h2 id="pastTitle">Which of these did you pass?</h2>
-  <p id="pastIntro"></p>
-  <div class="past-list" id="pastList"></div>
-  <p class="ai-note" id="pastSlots"></p>
-  <div class="past-btns"><button class="btn" id="pastCancel">Cancel</button><button class="btn primary" id="pastOk">Mark completed</button></div>
-</dialog>
-<dialog id="aiDlg" aria-labelledby="aiTitle">
+<dialog id="aiDlg" aria-labelledby="aiTitle" closedby="any">
   <form method="dialog" class="ai-x"><button class="icon-btn" aria-label="Close">×</button></form>
   <h2 id="aiTitle">Use the planner from Claude or ChatGPT</h2>
   <p>Copy your personal connector link, add it once in your AI app, then just ask, e.g. <em id="aiExample"></em></p>
@@ -350,8 +344,6 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
     <div class="field" id="progBField" hidden><label for="progB">in</label><select id="progB"></select></div>
     <div class="field" id="viewField" hidden><label>Flowcharts</label>
       <div class="seg" role="group" aria-label="Flowchart layout"><button id="vSep" aria-pressed="true">Separate</button><button id="vComb" aria-pressed="false">Combined</button></div></div>
-    <div class="field"><label for="curN">Current term</label><select id="curN"></select></div>
-    <button class="btn" id="pastDone" title="Lists the courses placed before the current term so you can tick the ones you passed. Those terms are locked and new courses start after the current term.">Mark earlier terms completed</button>
     <div class="field"><label for="gradN">Graduate by</label><select id="gradN"></select></div>
     <div class="field" id="mainByField" hidden><label for="mainBy">Main major done by</label><select id="mainBy"></select></div>
     <div class="field"><label for="maxCr">Max SU / term</label><input id="maxCr" type="number" min="9" max="30" value="19"></div>
@@ -583,10 +575,8 @@ function placeholders(models, chosen){
 }
 // Terms before the current term are only skipped once the user has recorded completed courses;
 // otherwise the plan starts at the admit term so the earlier terms show what should have been taken.
-// Planning starts at the current term only once the earlier terms are confirmed (the "Mark earlier terms completed"
-// checklist, or an AI given the student's current term). Setting Current term alone or marking single courses never moves the plan.
-const fromCurrent = () => !!S.fromCur;
-function planStart(){ return fromCurrent() ? curIdx() : 0; }
+// Plans always start at the admit term; completed courses sit in the Completed column.
+function planStart(){ return 0; }
 // Courses the main major needs on its own: its required list, its own elective slots, the HUM slot and University courses.
 function isMainCourse(models, c){
   const m = models[0];
@@ -779,15 +769,6 @@ function currentModels(){
   return out;
 }
 function termsFor(n){ return termSeq(S.termA, n, true); }
-function defaultCurN(){
-  const now = new Date(); const y = now.getFullYear(), mo = now.getMonth() + 1;
-  const ay = mo >= 7 ? y : y - 1; const season = mo >= 7 || mo <= 1 ? '01' : '02';
-  const target = `${ay}${season}`; const ts = termSeq(S.termA, 16, false);
-  const i = ts.findIndex(t => `${t.year}${t.season==='F'?'01':'02'}` === target);
-  return i < 0 ? (target < S.termA ? 0 : 0) : i;
-}
-const curN = () => S.curN != null ? S.curN : defaultCurN();
-const curIdx = () => { const ts = termsFor(20).filter(t => t.regular); return (ts[curN()] || ts[0]).idx; };
 
 // ---------- rendering ----------
 let CUR_MODELS = null;
@@ -802,7 +783,7 @@ function ensurePlan(force){
   else {
     const prev = force && PLAN && PLAN.key === k ? PLAN : null;
     const locked = prev ? (prev.locked || []) : [];
-    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i) || (i >= 0 && i < planStart()) || (DONE.has(c) && i >= 0)) fixed[c] = i; });   // terms before the plan start are history, like locked ones
+    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i)) fixed[c] = i; });   // terms before the plan start are history, like locked ones
     const usable = termsFor(nReg).filter(t => t.idx < termsFor(nReg).length);
     PLAN = {place: balancedPlan(models, usable, fixed), summer: S.summer, nReg, locked, key: k};
     store.set('plan:'+k, PLAN);
@@ -932,15 +913,10 @@ function render(){
       const col = document.createElement('div'); col.className = 'col' + (t.regular ? '' : ' summer'); col.dataset.idx = t.idx;
       const cr = items.reduce((a,c)=>a+creditOf(c),0);
       const reg = t.idx>=0 && t.regular ? `Term ${terms.slice(0,t.idx+1).filter(x=>x.regular).length}` : (t.idx===-1?'Needs a term':t.idx===-2?'Already taken':'Optional');
-      // a finished term: before the current term and every real course in it completed
-      const real = items.filter(c => !c.startsWith('#'));
-      const pastDoneCol = t.idx >= 0 && t.idx < curIdx() && real.length > 0 && real.length === items.length && real.every(c => DONE.has(c));
-      const locked = isLocked(t.idx) || pastDoneCol;
-      // a finished term looks like the Completed column; a locked upcoming term gets the accent frame
-      if(pastDoneCol) col.classList.add('finished'); else if(locked) col.classList.add('locked');
-      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b>${pastDoneCol ? '' : (S.fromCur || S.curN != null) && t.idx === curIdx() ? '<em class="now">in progress</em>' : ''}<span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
-        (pastDoneCol ? `<div class="col-tools"><button class="edit-past" data-editpast="${t.idx}" title="Change which courses you passed in ${esc(t.label)}">Edit</button></div>` :
-         t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
+      const locked = isLocked(t.idx);
+      if(locked) col.classList.add('locked');
+      col.innerHTML = `<div class="col-h"><b>${esc(t.label)}</b><span class="${cr > (t.regular?S.maxCr:7) ? 'over':''}" title="${esc(reg)}">${cr} SU</span></div>` +
+        (t.idx >= 0 ? `<div class="col-tools"><button data-addterm="${t.idx}" ${locked?'disabled':''} aria-expanded="${addOpen===t.idx}">${icon('i-plus')}Add</button><button class="lock" data-lock="${t.idx}" aria-pressed="${locked}" aria-label="${locked?'Unlock':'Lock'} ${esc(t.label)}" title="${locked?'Locked: kept as is when you generate a plan':'Lock this term'}">${icon(locked?'i-lock':'i-unlock')}</button></div>` : '') +
         (addOpen === t.idx && !locked ? `<div class="add-panel"><input id="addQ" type="search" placeholder="Search code or name" aria-label="Find a course to add to ${esc(t.label)}" autocomplete="off"><div class="add-res"></div></div>` : '');
       items.sort((a,b) => (a.startsWith('#')-b.startsWith('#')) || a.localeCompare(b)).forEach(code => {
         const info = courseInfo(code, models);
@@ -1275,61 +1251,11 @@ function renderDetail(models, terms){
     </div>`;
 }
 
-// "Mark earlier terms completed": a checklist of the courses in earlier terms that are not confirmed yet
-// (or, with onlyIdx, of one finished term to edit). Ticked = passed; unticked courses go back into the plan after the current term.
-function moveFwd(c, i, ci, terms){ const open = terms.filter(t => t.idx > ci && t.regular && !isLocked(t.idx)); PLAN.place[c] = open.length ? open[(moveFwd.k = (moveFwd.k || 0) + 1) % open.length].idx : -1; }
-function movePastSlots(ci, terms){ Object.entries(PLAN.place).forEach(([c,i]) => { if(c.startsWith('#') && i >= 0 && i < ci) moveFwd(c, i, ci, terms); }); }
-// adv: {from, prevCurN} when Current term just moved forward: only the terms that just finished, nothing ticked,
-// and cancelling puts Current term back.
-function openPast(onlyIdx, adv){
-  const ci = curIdx(); const {terms} = ensurePlan(false); const edit = onlyIdx != null;
-  const pick = t => edit ? t.idx === onlyIdx : adv ? t.idx >= adv.from && t.idx < ci : t.idx < ci && !isLocked(t.idx);
-  const past = terms.filter(pick).map(t => ({t, cs: Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && !c.startsWith('#')).map(([c]) => c).sort()})).filter(x => x.cs.length);
-  const slots = Object.entries(PLAN.place).filter(([c,i]) => c.startsWith('#') && i >= 0 && i < ci).length;
-  if(!past.length){
-    if(adv && !slots) return;
-    if(slots){ movePastSlots(ci, terms); savePlan(); render(); toast('Elective slots in earlier terms moved to upcoming terms'); }
-    else toast(edit ? 'No courses in this term' : 'Earlier terms are already confirmed. Use Edit on a finished term to change it.');
-    return;
-  }
-  $('#pastTitle').textContent = edit ? `What did you pass in ${terms[onlyIdx].label}?` : 'Which of these did you pass?';
-  $('#pastIntro').textContent = `Current term: ${terms[ci] ? terms[ci].label : '?'}. Untick anything you did not pass; it goes back into the plan after the current term.`;
-  $('#pastList').innerHTML = past.map(x => `<section><h3>${esc(x.t.label)}</h3>${x.cs.map(c => `<label><input type="checkbox" data-past="${esc(c)}" ${(edit || adv) ? (DONE.has(c) ? 'checked' : '') : 'checked'}><b>${esc(c)}</b><span>${esc((D.courses[c]||{}).n || '')}</span></label>`).join('')}</section>`).join('');
-  $('#pastSlots').textContent = slots ? `${slots} elective slot${slots>1?'s':''} placed in earlier terms will move to upcoming terms. Add the electives you actually took with Add on their term.` : '';
-  const dlg = $('#pastDlg'); let ok = false;
-  dlg.onclose = () => {
-    if(ok) return;
-    if(adv){ S.curN = adv.prevCurN; saveUI(); render(); $('#curN').value = curN(); toast('Current term not changed'); return; }
-    if(slots){ movePastSlots(ci, terms); savePlan(); render(); }   // a finished term keeps no slots, even on cancel
-  };
-  dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
-  $('#pastCancel').onclick = () => dlg.close();
-  $('#pastOk').onclick = () => {
-    ok = true; dlg.close(); let n = 0; const back = [];
-    document.querySelectorAll('#pastList [data-past]').forEach(b => { const c = b.dataset.past; if(b.checked){ if(!DONE.has(c)){ DONE.add(c); n++; } } else { if(DONE.has(c)) DONE.delete(c); delete PLAN.place[c]; back.push(c); } });
-    PLAN.locked = PLAN.locked || [];
-    past.forEach(x => { if(!PLAN.locked.includes(x.t.idx)) PLAN.locked.push(x.t.idx); });
-    if(!edit) terms.forEach(t => { if(t.idx < ci && !PLAN.locked.includes(t.idx)) PLAN.locked.push(t.idx); });
-    movePastSlots(ci, terms);
-    // the current term is in progress: lock it only if it holds real courses and no elective slots
-    const nowItems = Object.entries(PLAN.place).filter(([,i]) => i === ci);
-    if(!edit && nowItems.length && !nowItems.some(([c]) => c.startsWith('#')) && !PLAN.locked.includes(ci)) PLAN.locked.push(ci);
-    S.fromCur = true; saveUI();
-    store.set('done', [...DONE]); savePlan();
-    back.forEach(c => addToPlan(c, ci + 1));
-    render();
-    const full = back.filter(c => PLAN.place[c] === -1).length;
-    toast(`${n} course${n===1?'':'s'} marked completed${back.length ? `, ${back.length} moved back into the plan` : ''}.${full ? ` ${full} did not fit under the SU limit: press Generate plan to rebalance.` : ''}`);
-  };
-}
-// ---------- interactions ----------
-function toggleFav(code){ FAV.has(code) ? FAV.delete(code) : FAV.add(code); store.set('fav', [...FAV]); }
-// One model: DONE is the list of completed courses. A completed course sits in the Completed column or, as history,
-// in a term before the current one. Unmarking it (from either place) plans it again from the current term on.
+// DONE is the list of completed courses; they sit in the Completed column. Unmarking one plans it again.
 function toggleDone(code){
   if(!code) return;
-  if(DONE.has(code)){ DONE.delete(code); delete PLAN.place[code]; store.set('done', [...DONE]); addToPlan(code, curIdx() + 1); }
-  else { DONE.add(code); const i = PLAN.place[code]; if(!(i >= 0 && i < curIdx())) PLAN.place[code] = -2; store.set('done', [...DONE]); savePlan(); }
+  if(DONE.has(code)){ DONE.delete(code); delete PLAN.place[code]; store.set('done', [...DONE]); addToPlan(code); }
+  else { DONE.add(code); PLAN.place[code] = -2; store.set('done', [...DONE]); savePlan(); }
 }
 function addToPlan(code, from){
   const {terms} = ensurePlan(false); if(from == null) from = planStart();
@@ -1351,8 +1277,6 @@ function addToPlan(code, from){
 document.addEventListener('click', ev => {
   const at = ev.target.closest('[data-addterm]');
   if(at){ const i = +at.dataset.addterm; addOpen = addOpen === i ? null : i; render(); return; }
-  const ep = ev.target.closest('[data-editpast]');
-  if(ep){ openPast(+ep.dataset.editpast); return; }
   const lk = ev.target.closest('[data-lock]');
   if(lk){ const i = +lk.dataset.lock; PLAN.locked = PLAN.locked || []; if(PLAN.locked.includes(i)) PLAN.locked = PLAN.locked.filter(x => x !== i); else { PLAN.locked.push(i); if(addOpen === i) addOpen = null; } savePlan(); render(); toast(PLAN.locked.includes(i) ? 'Term locked. Generate plan will keep it as is.' : 'Term unlocked'); return; }
   const ac = ev.target.closest('[data-addcode]');
@@ -1654,7 +1578,7 @@ function bindControls(){
   // no longer line up, so they are cleared and the plan is built fresh.
   $('#termA').onchange = e => {
     S.termA = e.target.value;
-    const had = DONE.size; DONE = new Set(); store.set('done', []); S.fromCur = false; S.curN = null; PLAN = null;
+    const had = DONE.size; DONE = new Set(); store.set('done', []); PLAN = null;
     store.set('plan:' + planKey(), null);   // drop a stale saved plan (and its locks) for this admit term
     onChange();
     if(had) toast(`Admit term changed: ${had} completed course${had>1?'s were':' was'} cleared. Mark them again for the new term history.`);
@@ -1679,24 +1603,6 @@ function bindControls(){
   fillMainBy();
   $('#mainBy').onchange = e => { S.mainBy = +e.target.value; saveUI(); ensurePlan(true); render(); };
   $('#termA').addEventListener('change', fillMainBy); $('#secondType').addEventListener('change', fillMainBy);
-  const fillCur = () => { const ts = termSeq(S.termA, 14, false); $('#curN').innerHTML = ts.map((t,i) => `<option value="${i}">${esc(t.label)} · term ${i+1}</option>`).join(''); $('#curN').value = curN(); };
-  fillCur();
-  $('#termA').addEventListener('change', () => { S.curN = null; fillCur(); });
-  $('#curN').onchange = e => {
-    const old = curIdx(), prevCurN = S.curN; S.curN = +e.target.value; const ni = curIdx();
-    if(ni < old){
-      // moving back: terms from the new current one on are not finished, so their courses are not completed any more
-      const undo = [...DONE].filter(c => PLAN.place[c] >= ni);
-      undo.forEach(c => DONE.delete(c));
-      PLAN.locked = (PLAN.locked || []).filter(i => i < ni);
-      store.set('done', [...DONE]); savePlan();
-      if(undo.length) toast(`${undo.length} course${undo.length>1?'s are':' is'} no longer completed (their terms are not finished yet)`);
-    }
-    saveUI(); render();
-    // once earlier terms were confirmed, moving the current term forward asks which of the newly finished courses were passed
-    if(S.fromCur && ni > old) openPast(null, {from: old, prevCurN});
-  };
-  $('#pastDone').onclick = () => openPast();
   $('#gradN').onchange = e => { S.gradN = +e.target.value; saveUI(); ensurePlan(true); render(); };
   $('#termA').addEventListener('change', fillGrad); $('#secondType').addEventListener('change', fillGrad);
   $('#maxCr').onchange = e => { S.maxCr = Math.max(9, Math.min(30, +e.target.value||19)); saveUI(); };
@@ -1725,10 +1631,10 @@ applyTheme();
     const meta = getPlans().find(p => p.id === NS);
     $('#planName').value = meta.name; document.title = `${meta.name} · SU Planner`;
     $('#planName').onchange = e => { const l = getPlans(); const p = l.find(x => x.id === NS); p.name = e.target.value.trim().slice(0, 60) || p.name; p.updated = Date.now(); e.target.value = p.name; setPlans(l); syncSoon(); document.title = `${p.name} · SU Planner`; };
-    // heal plans hit by the old bug: completed courses kept after the admit term changed, while no term is finished yet
-    if(DONE.size && S.termA && curIdx() === termsFor(4).find(t => t.regular).idx && (S.fromCur || S.curN != null)){
-      const n = DONE.size; DONE = new Set(); store.set('done', []); S.fromCur = false; store.set('plan:' + planKey(), null); store.set('ui', S);
-      setTimeout(() => toast(`${n} completed courses were left over from another admit term and were cleared`), 500);
+    // plans from before the Current term setting was removed: drop it and the term locks its checklist made
+    if(S.fromCur || S.curN != null){
+      const cl = S.fromCur; delete S.fromCur; delete S.curN; store.set('ui', S);
+      if(cl){ const k = 'plan:' + planKey(); const pl = store.get(k, null); if(pl){ pl.locked = []; store.set(k, pl); } }
     }
     bindControls(); render(); touchPlan();
   } else if(ROUTE === 'settings'){ showView('settingsView'); renderSettings(); renderSync(); }
