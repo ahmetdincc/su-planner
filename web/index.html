@@ -622,9 +622,9 @@ function firstYear(models, terms, fixed){
   return out;
 }
 function buildPlan(models, terms, maxCr, fixed = {}){
-  fixed = {...fixed, ...firstYear(models, terms, fixed)};
   const lockedIdx = new Set(Object.values(fixed));
-  const chosen = new Set([...DONE, ...Object.keys(fixed)]);
+  const FY = firstYear(models, terms, fixed);   // placed first in their term; the planner fills the room left
+  const chosen = new Set([...DONE, ...Object.keys(fixed), ...Object.keys(FY)]);
   models.forEach(m => m.required.forEach(c => chosen.add(c)));
   FAV.forEach(c => chosen.add(c));
   // prerequisite closure
@@ -671,7 +671,9 @@ function buildPlan(models, terms, maxCr, fixed = {}){
     const regIndex = terms.slice(0, t.idx+1).filter(x=>x.regular).length - 1;
     const nowSet = new Set();
     let crDone = 0; done.forEach(x => { crDone += creditOf(x); });
+    Object.entries(FY).forEach(([c,i]) => { if(i === t.idx && left.has(c)){ now.push(c); nowSet.add(c); used += creditOf(c); } });
     const cand = [...left].filter(c => {
+      if(nowSet.has(c) || c in FY) return false;
       if(((D.courses[c]||{}).minCr || 0) > crDone) return false;
       if(!t.regular && c.startsWith('#')) return false;
       if(!t.regular && !S.summer){ const ss = seasonsOf(c); if(!ss || ss.size !== 1 || !ss.has('U')) return false; }
