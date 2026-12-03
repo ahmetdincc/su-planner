@@ -95,7 +95,7 @@ function setup(a){
 const termName = (terms, i) => i === -2 ? 'Completed' : i === -1 ? 'Unplaced' : (terms[i] ? terms[i].label : 'term ' + i);
 
 function describeCode(code, models){
-  if(code.startsWith('#')){ const info = E.courseInfo(code, models); return {code: null, slot: info.code, choose: info.name, su: 3}; }
+  if(code.startsWith('#')){ const info = E.courseInfo(code, models); return {code: null, slot: info.code, slot_id: code, choose: info.name, su: 3}; }
   const c = D.courses[code] || {}; const info = E.courseInfo(code, models);
   return {code, name: c.n || '', su: E.creditOf(code), category: categoryOf(code, models)};
 }
@@ -150,6 +150,119 @@ function planLink(S, place, terms){
   return base + '#import=' + b64;
 }
 
+// ---------- saved plans: shared with the website's "My plans" ----------
+// Each browser has a planner code (shown under "Connect your AI"). The browser syncs its plans here and the AI
+// reads and writes them by that code, so plans the AI makes appear in My plans on their own.
+// Storage: memory + a JSON file; set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep plans across restarts.
+const KV = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN ? {url: process.env.UPSTASH_REDIS_REST_URL.replace(/\/$/, ''), token: process.env.UPSTASH_REDIS_REST_TOKEN} : null;
+const SYNC_FILE = process.env.SYNC_FILE || path.join(ROOT, '.data', 'sync.json');
+const BOXES = new Map();   // code -> {rev, plans: {id: record}, at}
+const MAX_PLANS = 80, MAX_BOX = 1.5e6, TOMB_DAYS = 60;
+const normPlannerCode = c => { const x = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^[A-Z0-9]{12}$/.test(x) ? x.replace(/^(.{4})(.{4})(.{4})$/, '$1-$2-$3') : null; };
+if(!KV){ try{ Object.entries(JSON.parse(fs.readFileSync(SYNC_FILE, 'utf8'))).forEach(([k, v]) => BOXES.set(k, v)); }catch(e){} }
+let saveTimer = null;
+function saveFile(){ clearTimeout(saveTimer); saveTimer = setTimeout(() => { try{ fs.mkdirSync(path.dirname(SYNC_FILE), {recursive: true}); fs.writeFileSync(SYNC_FILE, JSON.stringify(Object.fromEntries(BOXES))); }catch(e){ log('could not save plans:', e.message); } }, 800); }
+async function getBox(code){
+  if(BOXES.has(code)) return BOXES.get(code);
+  let box = null;
+  if(KV){ try{ const r = await fetch(`${KV.url}/get/${encodeURIComponent('su:' + code)}`, {headers: {Authorization: 'Bearer ' + KV.token}}); const j = await r.json(); if(j.result) box = JSON.parse(j.result); }catch(e){ log('kv get failed:', e.message); } }
+  box = box || {rev: 0, plans: {}};
+  BOXES.set(code, box);
+  if(KV && BOXES.size > 3000){ const old = [...BOXES.entries()].sort((a, b) => (a[1].at || 0) - (b[1].at || 0))[0]; BOXES.delete(old[0]); }
+  return box;
+}
+async function putBox(code, box){
+  box.at = Date.now();
+  const cut = Date.now() - TOMB_DAYS * 864e5;
+  Object.values(box.plans).forEach(p => { if(p.deleted && p.updated < cut) delete box.plans[p.id]; });
+  const json = JSON.stringify(box); if(json.length > MAX_BOX) fail('Too much saved plan data for this planner code. Delete some plans first.');
+  BOXES.set(code, box);
+  if(KV){ try{ await fetch(`${KV.url}/set/${encodeURIComponent('su:' + code)}?EX=31536000`, {method: 'POST', headers: {Authorization: 'Bearer ' + KV.token}, body: json}); }catch(e){ log('kv set failed:', e.message); } }
+  else saveFile();
+}
+// Browser sync: push changed plans (newer `updated` wins), get back everything changed since `since`.
+async function syncRequest(body){
+  const code = normPlannerCode(body && body.code); if(!code) fail('bad planner code');
+  const box = await getBox(code); const since = +body.since || 0; let changed = false;
+  (Array.isArray(body.plans) ? body.plans : []).slice(0, MAX_PLANS).forEach(p => {
+    if(!p || !/^[\w-]{1,40}$/.test(p.id) || !(+p.updated)) return;
+    const cur = box.plans[p.id]; if(cur && cur.updated >= +p.updated) return;
+    box.plans[p.id] = {id: p.id, name: String(p.name || 'Plan').slice(0, 60), created: +p.created || Date.now(), updated: +p.updated, summary: String(p.summary || '').slice(0, 200),
+      deleted: !!p.deleted || undefined, data: p.deleted ? undefined : (p.data && typeof p.data === 'object' ? p.data : {}), rev: ++box.rev};
+    changed = true;
+  });
+  if(Object.keys(box.plans).length > MAX_PLANS * 2) fail('too many plans');
+  if(changed) await putBox(code, box);
+  return {rev: box.rev, plans: Object.values(box.plans).filter(p => p.rev > since)};
+}
+
+const UI_DEFAULTS = {view: 'sep', maxCr: 19, summer: false, arrows: true, pool: null, mode: 'cols', second: 'none', progB: 'BSEE'};
+const planKeyOf = ui => [ui.progA, ui.termA, ui.second, ui.second === 'none' ? '' : ui.progB, ui.intl ? 'i' : ''].join('|');
+const summaryOf = ui => `${D.short[ui.progA] || ui.progA}${ui.second === 'dm' ? ` + ${D.short[ui.progB] || ui.progB} double major` : ui.second === 'minor' ? ` + ${D.minors[ui.progB] || ui.progB} minor` : ''} · admit ${E.termLabel(ui.termA)}`;
+const uiOf = S => ({...UI_DEFAULTS, progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, curN: S.curN, gradN: S.gradN, mainBy: S.mainBy, fromCur: S.fromCur || undefined});
+const nRegOf = (S, models) => S.gradN || (models.length > 1 && models[1].kind === 'dm' ? 10 : 8);
+// the planner's settings written back as tool arguments (so setup() can apply changes on top)
+function argsFromUI(ui, done){
+  const regs = E.termSeq(ui.termA, 20, false); const tc = i => i == null || !regs[i] ? undefined : `${regs[i].year}${regs[i].season === 'F' ? '01' : '02'}`;
+  return {program: ui.progA, admit_term: ui.termA, second_program: ui.second === 'none' ? undefined : ui.progB, second_type: {none: 'none', dm: 'double_major', minor: 'minor'}[ui.second],
+    max_su_per_term: ui.maxCr, summer_terms: ui.summer, international_student: ui.intl, completed: done || [],
+    current_term: tc(ui.curN), graduate_by: ui.gradN ? tc(ui.gradN - 1) : undefined, finish_main_by: ui.mainBy ? tc(ui.mainBy - 1) : undefined};
+}
+// a saved plan record -> engine state, models, terms and placement
+function openRecord(rec){
+  const d = rec.data || {}; const ui = {...UI_DEFAULTS, ...(d.ui || {})};
+  if(!ui.progA || !ui.termA) fail(`Plan "${rec.name}" has no program or admit term yet. Set them with update_plan (program, admit_term).`);
+  E.setState(ui); E.setDone(d.done || []); E.setFav(d.fav || []);
+  const models = E.currentModels(); E.setModels(models);
+  const key = planKeyOf(ui); let saved = d['plan:' + key];
+  const nReg = (saved && saved.nReg) || nRegOf(ui, models);
+  if(!saved || saved.summer !== ui.summer) saved = {place: E.balancedPlan(models, E.termsFor(nReg), {}), summer: ui.summer, nReg, locked: [], key};
+  return {ui, d, models, nReg, saved, place: {...saved.place}};
+}
+async function plannerBox(ctx, a){
+  const code = normPlannerCode(a.planner_code) || ctx.code;
+  if(!code) fail('No planner code. The student finds it in the planner website under "Connect your AI" (format XXXX-XXXX-XXXX); pass it as planner_code, or have them add the personal connector link shown there.');
+  return {code, box: await getBox(code)};
+}
+const findPlan = (box, id) => { const p = box.plans[id] && !box.plans[id].deleted ? box.plans[id] : Object.values(box.plans).find(x => !x.deleted && x.name.toLowerCase() === String(id || '').toLowerCase());
+  if(!p) fail(`No plan "${id}". Use list_my_plans to see plan ids.`); return p; };
+async function saveRecord(code, box, rec, ui, models, nReg, place, fav, locked){
+  const done = [...new Set(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c))];
+  const key = planKeyOf(ui);
+  rec.data = {...(rec.data || {}), ui, done, fav: fav || (rec.data && rec.data.fav) || [], ['plan:' + key]: {place, summer: ui.summer, nReg, locked: locked || [], key}};
+  rec.summary = summaryOf(ui); rec.updated = Math.max(Date.now(), (rec.updated || 0) + 1); rec.rev = ++box.rev; delete rec.deleted;
+  box.plans[rec.id] = rec; await putBox(code, box);
+}
+const siteLinkFor = id => `${SITE_URL}/#p=${id}`;
+const savedNote = 'Saved in My plans on the planner website: it shows up in the student\'s browser within a few seconds (the site must be open or opened later on the browser this planner code belongs to).';
+
+function generateCore(a){
+  const {S, models, readAs} = setup(a);
+  const nReg = nRegOf(S, models);
+  const terms = E.termsFor(nReg);
+  const fixed = {}; const inProg = (a.in_progress || []).map(normCode);
+  if(inProg.length){ const ci = E.curIdx(); inProg.forEach(c => { fixed[c] = ci; }); }
+  const place = E.balancedPlan(models, terms, fixed);
+  (a.completed || []).map(normCode).forEach(c => { if(!(c in place)) place[c] = -2; });
+  const r = planReport(S, models, terms, place, {readAs});
+  if(S.curN != null){
+    const done = new Set([...(a.completed || []), ...(a.in_progress || [])].map(normCode));
+    const early = Object.entries(place).filter(([c, i]) => i >= 0 && !c.startsWith('#') && /\s1\d\d/.test(c) && !done.has(c)).map(([c]) => c);
+    if(early.length) r.issues.push(`Planning starts at ${readAs.current_term}; these first-year courses are not in completed or in_progress, so they were scheduled from now on: ${early.join(', ')}. If the student already passed them, add them to completed.`), r.doable = false;
+  }
+  return {S, models, nReg, place, report: r};
+}
+// "Fall 2026", "Spring 2026-2027", "Summer 2027", "202601" or "completed" -> term index
+function termIndex(label, terms, admit){
+  const lbl = String(label || '').trim();
+  if(/^(completed|done|passed)$/i.test(lbl)) return -2;
+  const sm = lbl.match(/^summer\s*(\d{2,4})(?:\s*[-/]\s*(\d{2,4}))?$/i);
+  let idx = -1;
+  if(sm){ let y = +sm[1]; if(y < 100) y += 2000; const y0 = sm[2] ? y : y - 1; idx = terms.findIndex(x => !x.regular && x.year === y0); }
+  else { const c = termCode(lbl); idx = terms.findIndex(x => x.regular && `${x.year}${x.season === 'F' ? '01' : '02'}` === c); }
+  if(idx < 0) fail(`Term "${label}" is not in the plan (admit ${E.termLabel(admit)}). Use e.g. "Fall 2026", "Spring 2026-2027", "Summer 2027" or "completed".${sm ? ' Summer terms need summer_terms: true.' : ''}`);
+  return idx;
+}
 // ---------- tools ----------
 const programProps = {
   program: {type: 'string', description: 'Main major: BSCS (Computer Science), BSEE (Electronics Engineering) or BSME (Mechatronics). Name or short code works.'},
@@ -215,21 +328,7 @@ const TOOLS = [
     }},
   {name: 'generate_plan', title: 'Generate a semester plan', description: 'Builds a term-by-term plan that meets every requirement, respecting prerequisites, seasons, minimum-credit rules, the SU cap and the graduation target. Returns the plan, unmet requirements, problems and a link that opens the plan in the planner website.',
     inputSchema: {type: 'object', properties: planProps}, annotations: {readOnlyHint: true},
-    run(a){
-      const {S, models, readAs} = setup(a);
-      const nReg = S.gradN || (models.length > 1 && models[1].kind === 'dm' ? 10 : 8);
-      const terms = E.termsFor(nReg);
-      const fixed = {}; const inProg = (a.in_progress || []).map(normCode);
-      if(inProg.length){ const ci = E.curIdx(); inProg.forEach(c => { fixed[c] = ci; }); }
-      const place = E.balancedPlan(models, terms, fixed);
-      const r = planReport(S, models, terms, place, {readAs});
-      if(S.curN != null){
-        const done = new Set([...(a.completed || []), ...(a.in_progress || [])].map(normCode));
-        const early = Object.entries(place).filter(([c, i]) => i >= 0 && !c.startsWith('#') && /\s1\d\d/.test(c) && !done.has(c)).map(([c]) => c);
-        if(early.length) r.issues.push(`Planning starts at ${readAs.current_term}; these first-year courses are not in completed or in_progress, so they were scheduled from now on: ${early.join(', ')}. If the student already passed them, add them to completed.`), r.doable = false;
-      }
-      return r;
-    }},
+    run(a){ return generateCore(a).report; }},
   {name: 'check_plan', title: 'Check a plan', description: 'Checks a plan the student wrote: prerequisites, seasons, minimum completed credits, credit cap and every degree requirement. Terms are given in order with their courses.',
     inputSchema: {type: 'object', properties: {...planProps, plan: {type: 'array', description: 'Terms in order', items: {type: 'object', properties: {term: {type: 'string', description: 'e.g. "Fall 2026" or "Summer 2027" (summer of 2026-2027)'}, courses: {type: 'array', items: {type: 'string'}}}, required: ['term', 'courses']}}}, required: ['plan']},
     annotations: {readOnlyHint: true},
@@ -259,6 +358,57 @@ const TOOLS = [
       if(unknown.length) r.issues.unshift(`Unknown course codes: ${unknown.join(', ')}`), r.doable = false;
       return r;
     }},
+  {name: 'list_my_plans', title: 'List my saved plans', description: 'Lists the plans saved in the student\'s planner website (My plans), including ones they made in the browser.',
+    inputSchema: {type: 'object', properties: {planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}}, annotations: {readOnlyHint: true},
+    async run(a, ctx){ const {box} = await plannerBox(ctx, a);
+      const plans = Object.values(box.plans).filter(p => !p.deleted).sort((x, y) => y.updated - x.updated);
+      return {plans: plans.map(p => ({plan_id: p.id, name: p.name, summary: p.summary, last_edited: new Date(p.updated).toISOString(), open_in_planner: siteLinkFor(p.id)})),
+        note: plans.length ? undefined : 'No saved plans yet. If the student has plans in the browser, they appear once the planner website has been opened with this code.'}; }},
+  {name: 'get_my_plan', title: 'Read a saved plan', description: 'Reads one saved plan from My plans: settings, every term with its courses, problems and requirement progress.',
+    inputSchema: {type: 'object', properties: {plan_id: {type: 'string', description: 'From list_my_plans (the plan name also works).'}, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}, required: ['plan_id']}, annotations: {readOnlyHint: true},
+    async run(a, ctx){ const {box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
+      const o = openRecord(rec); const terms = E.termsFor(o.nReg + 2);
+      const r = planReport(o.ui, o.models, terms, o.place, {link: false});
+      return {plan_id: rec.id, name: rec.name, settings: argsFromUI(o.ui, o.d.done), locked_terms: (o.saved.locked || []).map(i => termName(terms, i)), ...r, open_in_planner: siteLinkFor(rec.id)}; }},
+  {name: 'create_plan', title: 'Create a saved plan', description: 'Generates a plan (same options as generate_plan) and saves it as a new plan in the student\'s My plans on the planner website, where they can see and edit it.',
+    inputSchema: {type: 'object', properties: {name: {type: 'string', description: 'Plan name shown in My plans, e.g. "CS + Math minor".'}, ...planProps, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}}, annotations: {readOnlyHint: false, destructiveHint: false},
+    async run(a, ctx){ const {code, box} = await plannerBox(ctx, a);
+      if(Object.values(box.plans).filter(p => !p.deleted).length >= MAX_PLANS) fail('This planner already has too many plans. Delete some first.');
+      const g = generateCore(a); const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const rec = {id, name: String(a.name || 'Plan from your AI').slice(0, 60), created: Date.now(), updated: 0};
+      await saveRecord(code, box, rec, uiOf(g.S), g.models, g.nReg, g.place, (a.starred || []).map(normCode));
+      const r = g.report; delete r.open_in_planner;
+      return {plan_id: id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(id), ...r}; }},
+  {name: 'update_plan', title: 'Edit a saved plan', description: 'Edits a plan in My plans: rename it, move or add courses to terms, remove courses or elective slots, or change settings (program, minor, terms, SU cap...). Changing a setting or regenerate: true rebuilds the schedule (courses moved by the student are not kept). Returns the updated plan with any problems.',
+    inputSchema: {type: 'object', properties: {plan_id: {type: 'string', description: 'From list_my_plans (the plan name also works).'}, name: {type: 'string', description: 'New name.'},
+      move: {type: 'array', description: 'Put courses in a term (adds them if missing). term "completed" marks a course as passed.', items: {type: 'object', properties: {course: {type: 'string', description: 'Course code or a slot_id from the plan'}, term: {type: 'string', description: 'e.g. "Fall 2027", "Spring 2027-2028", "Summer 2028" or "completed"'}}, required: ['course', 'term']}},
+      remove: {type: 'array', items: {type: 'string'}, description: 'Course codes or slot_ids to take out of the plan.'},
+      regenerate: {type: 'boolean', description: 'Rebuild the schedule from the settings.'},
+      ...planProps, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: false},
+    async run(a, ctx){ const {code, box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
+      let o = openRecord(rec); let {ui, models, nReg, place} = o; let locked = o.saved.locked || []; let fav = o.d.fav || []; let readAs;
+      const changed = Object.keys(planProps).filter(k => a[k] !== undefined);
+      if(changed.length || a.regenerate){
+        const args = {...argsFromUI(ui, o.d.done), starred: fav}; changed.forEach(k => { args[k] = a[k]; });
+        if(a.program && !a.admit_term && progCode(a.program) !== ui.progA) args.admit_term = ui.termA;
+        const g = generateCore(args); ui = uiOf(g.S); models = g.models; nReg = g.nReg; place = g.place; locked = []; readAs = g.report.terms_read_as;
+        if(a.starred) fav = a.starred.map(normCode);
+      }
+      const terms = E.termsFor(nReg + 2);
+      const unknown = [];
+      (a.move || []).forEach(m => { const c = String(m.course || '').startsWith('#') ? m.course : normCode(m.course); if(!c.startsWith('#') && !D.courses[c]) unknown.push(c); place[c] = termIndex(m.term, terms, ui.termA); });
+      (a.remove || []).forEach(c => { const k = String(c).startsWith('#') ? c : normCode(c); if(!(k in place)) unknown.push(k); delete place[k]; });
+      if(unknown.length) fail(`Not in the plan or not a course: ${unknown.join(', ')}. Use get_my_plan for codes and slot_ids.`);
+      if(a.name) rec.name = String(a.name).slice(0, 60);
+      E.setDone(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c));
+      await saveRecord(code, box, rec, ui, models, nReg, place, fav, locked);
+      const r = planReport(ui, models, terms, place, {link: false, readAs});
+      return {plan_id: rec.id, name: rec.name, saved: savedNote, open_in_planner: siteLinkFor(rec.id), ...r}; }},
+  {name: 'delete_plan', title: 'Delete a saved plan', description: 'Deletes a plan from the student\'s My plans (also from their browser). Ask the student first.',
+    inputSchema: {type: 'object', properties: {plan_id: {type: 'string'}, planner_code: {type: 'string', description: 'The student\'s planner code (XXXX-XXXX-XXXX) from the website\'s "Connect your AI" box. Not needed when the connector link already has ?code=.'}}, required: ['plan_id']}, annotations: {readOnlyHint: false, destructiveHint: true},
+    async run(a, ctx){ const {code, box} = await plannerBox(ctx, a); const rec = findPlan(box, a.plan_id);
+      box.plans[rec.id] = {id: rec.id, name: rec.name, created: rec.created, updated: Math.max(Date.now(), rec.updated + 1), deleted: true, rev: ++box.rev};
+      await putBox(code, box); return {deleted: rec.name}; }},
   // ChatGPT deep research / company-knowledge connectors look for these two names.
   {name: 'search', title: 'Search', description: 'Search Sabancı courses and programs. Returns ids to pass to fetch.',
     inputSchema: {type: 'object', properties: {query: {type: 'string'}}, required: ['query']}, annotations: {readOnlyHint: true},
@@ -278,10 +428,11 @@ const courseUrl = c => { const [s, n] = c.split(' '); return `https://www.sabanc
 
 const INSTRUCTIONS = 'Sabancı University course planner (CS, EE, ME majors; Physics and Math minors). Use list_programs first if unsure of codes. ' +
   'Terms: "Fall 2025" = fall of 2025-2026; "Spring 2026" = spring of 2025-2026 (calendar year); "Summer 2026" = the summer after it. Writing the academic year ("Spring 2026-2027") avoids mistakes. Every result has terms_read_as: check it matches what the student meant. Ask the student for their admit term, completed courses and current term before generating a plan. ' +
-  'After generate_plan or check_plan, give the student the open_in_planner link so they can see and edit the plan as a flowchart. Data is scraped from sabanciuniv.edu and can be out of date; tell students to confirm with their advisor.';
+  'After generate_plan or check_plan, give the student the open_in_planner link so they can see and edit the plan as a flowchart. ' +
+  'Saved plans: list_my_plans, get_my_plan, create_plan, update_plan and delete_plan work on the student\'s My plans in the website, which update in their browser automatically. When the student wants a plan kept, made or changed in their planner, use these. If a tool says there is no planner code, ask the student for the code shown under "Connect your AI" on the website. Data is scraped from sabanciuniv.edu and can be out of date; tell students to confirm with their advisor.';
 
 // ---------- JSON-RPC ----------
-function handle(msg){
+async function handle(msg, ctx){
   const {id, method, params} = msg;
   const ok = result => ({jsonrpc: '2.0', id, result});
   const err = (code, message) => ({jsonrpc: '2.0', id, error: {code, message}});
@@ -294,7 +445,7 @@ function handle(msg){
       case 'tools/list': return ok({tools: TOOLS.map(({run, ...t}) => t)});
       case 'tools/call': {
         const t = TOOLS.find(x => x.name === (params && params.name)); if(!t) return err(-32602, 'Unknown tool ' + (params && params.name));
-        try{ const r = t.run((params && params.arguments) || {}); return ok({content: [{type: 'text', text: JSON.stringify(r, null, 1)}], structuredContent: r}); }
+        try{ const r = await t.run((params && params.arguments) || {}, ctx || {}); return ok({content: [{type: 'text', text: JSON.stringify(r, null, 1)}], structuredContent: r}); }
         catch(e){ if(!e.user) log(e.stack); return ok({content: [{type: 'text', text: 'Error: ' + e.message}], isError: true}); }
       }
       case 'resources/list': return ok({resources: []});
@@ -303,7 +454,7 @@ function handle(msg){
     }
   }catch(e){ log(e.stack); return err(-32603, e.message); }
 }
-const handleAny = body => Array.isArray(body) ? body.map(handle).filter(Boolean) : handle(body);
+const handleAny = async (body, ctx) => Array.isArray(body) ? (await Promise.all(body.map(m => handle(m, ctx)))).filter(Boolean) : handle(body, ctx);
 
 // ---------- HTTP server: website + /mcp ----------
 {
@@ -317,11 +468,21 @@ const handleAny = body => Array.isArray(body) ? body.map(handle).filter(Boolean)
       if(req.method === 'DELETE'){ res.writeHead(200, cors); return res.end(); }
       if(req.method !== 'POST'){ res.writeHead(405, cors); return res.end(); }
       let body = ''; req.on('data', d => { body += d; if(body.length > 2e6) req.destroy(); });
-      req.on('end', () => {
+      req.on('end', async () => {
         let msg; try{ msg = JSON.parse(body); }catch(e){ res.writeHead(400, {...cors, 'Content-Type': 'application/json'}); return res.end(JSON.stringify({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}})); }
-        const out = handleAny(msg);
+        const out = await handleAny(msg, {code: normPlannerCode(url.searchParams.get('code'))});
         if(!out || (Array.isArray(out) && !out.length)){ res.writeHead(202, cors); return res.end(); }
         res.writeHead(200, {...cors, 'Content-Type': 'application/json'}); res.end(JSON.stringify(out));
+      });
+      return;
+    }
+    // plan sync for the website's My plans
+    if(url.pathname === '/api/sync'){
+      if(req.method !== 'POST'){ res.writeHead(405, cors); return res.end(); }
+      let body = ''; req.on('data', d => { body += d; if(body.length > 2e6) req.destroy(); });
+      req.on('end', async () => {
+        const send = (st, o) => { res.writeHead(st, {...cors, 'Content-Type': 'application/json'}); res.end(JSON.stringify(o)); };
+        try{ send(200, await syncRequest(JSON.parse(body))); }catch(e){ if(!e.user) log(e.stack); send(400, {error: e.message}); }
       });
       return;
     }

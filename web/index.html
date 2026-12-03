@@ -84,6 +84,8 @@ body{display:flex;min-height:100%;margin:0}
 .set-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
 .settings-card .note{margin:0;color:var(--muted);font-size:.84rem}.settings-card .note a{color:var(--accent)}
 .settings-card .ai-copy{margin:0}
+.settings-card+.settings-card{margin-top:16px}
+#codeOut,#codeIn{letter-spacing:.08em}
 .pal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media (max-width:640px){.pal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pal{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);padding:8px;cursor:pointer;text-align:left;color:var(--fg);font:inherit;display:flex;flex-direction:column;gap:6px}
@@ -272,13 +274,13 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
 <dialog id="aiDlg" aria-labelledby="aiTitle">
   <form method="dialog" class="ai-x"><button class="icon-btn" aria-label="Close">×</button></form>
   <h2 id="aiTitle">Use the planner from Claude or ChatGPT</h2>
-  <p>Copy this connector link, add it once in your AI app, then just ask, e.g. <em id="aiExample"></em></p>
+  <p>Copy your personal connector link, add it once in your AI app, then just ask, e.g. <em id="aiExample"></em></p>
   <div class="ai-copy"><input id="aiUrl" readonly aria-label="Connector link"><button class="btn primary" id="aiCopy">Copy</button></div>
   <div class="ai-steps">
     <section><h3>Claude</h3><ol><li>Open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Settings → Connectors</a></li><li>Add custom connector</li><li>Name it “SU Planner”, paste the link, Add</li></ol></section>
     <section><h3>ChatGPT</h3><ol><li>Settings → Apps &amp; Connectors → Advanced, turn on Developer mode</li><li>Create connector, paste the link, authentication: none</li><li>In a chat, turn on “SU Planner” from the + menu</li></ol></section>
   </div>
-  <p class="ai-note">Plans the AI makes come with a link that opens them here.</p>
+  <p class="ai-note">Plans your AI creates or edits show up in My plans by themselves. The link is personal: anyone who has it can see and change your plans. Added the general link before? Tell your AI your planner code <b id="aiCode"></b>.</p>
 </dialog>
 <nav class="side" aria-label="Main">
   <div class="side-brand"><b>SU Planner</b><small>Sabancı University</small></div>
@@ -310,6 +312,14 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
     <div class="set-row stack"><span class="set-label">Preview</span>
       <div class="pal-preview" id="palPreview"></div></div>
     <button class="btn" id="themeReset">Back to the default pastel theme</button>
+  </div>
+  <div class="panel settings-card">
+    <h2>Planner code</h2>
+    <p class="note">Your AI uses this code to save plans into My plans. Use the same code on another device to see the same plans there.</p>
+    <div class="ai-copy"><input id="codeOut" readonly aria-label="Your planner code"><button class="btn" id="codeCopy">Copy</button></div>
+    <div class="set-row stack"><span class="set-label">Use a code from another device</span>
+      <div class="ai-copy"><input id="codeIn" placeholder="XXXX-XXXX-XXXX" aria-label="Planner code from another device"><button class="btn primary" id="codeApply">Use</button></div></div>
+    <p class="note" id="syncState"></p>
   </div>
 </section>
 <div id="plannerView" hidden>
@@ -370,8 +380,10 @@ let NS = (ROUTE.match(/^p=([\w-]+)/) || [])[1] || null;
 if(/^import=/.test(ROUTE)) NS = 'p' + Date.now().toString(36);
 const store = {
   get(k, d){ return gstore.get(NS ? `p:${NS}:${k}` : k, d); },
-  set(k, v){ gstore.set(NS ? `p:${NS}:${k}` : k, v); }
+  set(k, v){ gstore.set(NS ? `p:${NS}:${k}` : k, v); if(NS) planChanged(); }
 };
+// any change inside a plan: bump its edit time and sync it (debounced)
+function planChanged(){ clearTimeout(planChanged.t); planChanged.t = setTimeout(() => { touchPlan(); syncSoon(); }, 600); }
 let D = null;           // data.json
 let S = store.get('ui', {progA:'BSCS', termA:null, second:'none', progB:'BSEE', view:'sep', maxCr:19, summer:false, arrows:true, pool:null});
 let FAV = new Set(store.get('fav', []));
@@ -1221,10 +1233,10 @@ function renderHome(){
   $('#newPlan').onclick = newPlan;
   $('#planGrid').onclick = ev => {
     const r = ev.target.closest('[data-rename]'), d = ev.target.closest('[data-del]'), o = ev.target.closest('[data-open]');
-    if(r){ ev.stopPropagation(); const l = getPlans(); const p = l.find(x => x.id === r.dataset.rename); const n = prompt('Plan name', p.name); if(n && n.trim()){ p.name = n.trim().slice(0, 60); setPlans(l); renderHome(); } return; }
+    if(r){ ev.stopPropagation(); const l = getPlans(); const p = l.find(x => x.id === r.dataset.rename); const n = prompt('Plan name', p.name); if(n && n.trim()){ p.name = n.trim().slice(0, 60); p.updated = Date.now(); setPlans(l); renderHome(); syncSoon(); } return; }
     if(d){ ev.stopPropagation(); const l = getPlans(); const p = l.find(x => x.id === d.dataset.del); if(!confirm(`Delete "${p.name}"? This can't be undone.`)) return;
       try{ Object.keys(localStorage).filter(k => k.startsWith(`suplan:p:${p.id}:`)).forEach(k => localStorage.removeItem(k)); }catch(e){}
-      setPlans(l.filter(x => x.id !== p.id)); renderHome(); return; }
+      setPlans(l.filter(x => x.id !== p.id)); gstore.set('tomb', [...gstore.get('tomb', []), {id: p.id, name: p.name, updated: Math.max(Date.now(), p.updated + 1)}]); renderHome(); syncSoon(); return; }
     if(o) location.hash = 'p=' + o.dataset.open;
   };
   $('#planGrid').onkeydown = ev => { const o = ev.target.closest('[data-open]'); if(o && ev.target === o && (ev.key === 'Enter' || ev.key === ' ')){ ev.preventDefault(); location.hash = 'p=' + o.dataset.open; } };
@@ -1332,7 +1344,8 @@ async function setupAI(){
       if(r.ok && (await r.json()).result) url = location.origin + '/mcp'; }catch(e){}
   }
   if(!url) return;
-  const btn = $('#aiBtn'), dlg = $('#aiDlg'); btn.hidden = false; $('#aiUrl').value = url;
+  SYNC_BASE = url.replace(/\/mcp\/?$/, ''); url = `${url}?code=${plannerCode()}`; startSync();
+  const btn = $('#aiBtn'), dlg = $('#aiDlg'); btn.hidden = false; $('#aiUrl').value = url; $('#aiCode').textContent = plannerCode();
   const examples = [
     '“I\'m Mechatronics, admitted Spring 2024. Which courses do I need before ME 403?”',
     '“Plan Electronics Engineering for a Fall 2023 admit with a Physics minor, max 17 SU a term.”',
@@ -1345,6 +1358,70 @@ async function setupAI(){
   ];
   btn.onclick = () => { $('#aiExample').textContent = examples[Math.floor(Math.random() * examples.length)]; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); };
   $('#aiCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); }catch(e){ $('#aiUrl').select(); document.execCommand && document.execCommand('copy'); } toast('Connector link copied'); };
+}
+// ---------- sync with the connector: plans the AI creates or edits appear in My plans ----------
+// Each browser gets a planner code. Plans are pushed to the connector when they change and pulled every few seconds;
+// for each plan the newer edit wins. Deleted plans are sent as tombstones.
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const fmtCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{4})(.{4})$/, '$1-$2-$3');
+function plannerCode(){
+  let c = gstore.get('syncCode', null);
+  if(!c){ const r = crypto.getRandomValues(new Uint8Array(12)); c = fmtCode([...r].map(x => CODE_ABC[x % 32]).join('')); gstore.set('syncCode', c); }
+  return c;
+}
+let SYNC_BASE = null, syncBusy = false, syncAgain = false, syncOk = null;
+const WAITING = NS;   // a #p= link to a plan this browser doesn't have yet (e.g. just made by the AI)
+const planKeys = id => { try{ return Object.keys(localStorage).filter(k => k.startsWith(`suplan:p:${id}:`)); }catch(e){ return []; } };
+function planData(id){ const o = {}, pre = `suplan:p:${id}:`; planKeys(id).forEach(k => { try{ o[k.slice(pre.length)] = JSON.parse(localStorage.getItem(k)); }catch(e){} }); return o; }
+function syncSoon(){ clearTimeout(syncSoon.t); syncSoon.t = setTimeout(syncNow, 800); }
+async function syncNow(){
+  if(!SYNC_BASE) return; if(syncBusy){ syncAgain = true; return; } syncBusy = true;
+  try{
+    const synced = gstore.get('synced', {}), tomb = gstore.get('tomb', []);
+    const out = getPlans().filter(p => synced[p.id] !== p.updated).map(p => ({...p, data: planData(p.id)}));
+    tomb.forEach(t => out.push({id: t.id, name: t.name, updated: t.updated, deleted: true}));
+    const r = await fetch(SYNC_BASE + '/api/sync', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({code: plannerCode(), since: gstore.get('syncRev', 0), plans: out})});
+    if(!r.ok) throw new Error('sync ' + r.status);
+    const j = await r.json();
+    out.forEach(p => { if(!p.deleted) synced[p.id] = p.updated; });
+    gstore.set('tomb', gstore.get('tomb', []).filter(t => !tomb.some(x => x.id === t.id && x.updated === t.updated)));
+    const list = getPlans(); let here = false, any = false;
+    (j.plans || []).forEach(p => {
+      const i = list.findIndex(x => x.id === p.id), local = list[i];
+      if(local && local.updated >= p.updated) return;
+      if(p.deleted){ if(local){ planKeys(p.id).forEach(k => localStorage.removeItem(k)); list.splice(i, 1); any = true; if(p.id === NS) here = 'deleted'; } delete synced[p.id]; return; }
+      if(!local && gstore.get('tomb', []).some(t => t.id === p.id)) return;
+      planKeys(p.id).forEach(k => localStorage.removeItem(k));
+      Object.entries(p.data || {}).forEach(([k, v]) => { try{ localStorage.setItem(`suplan:p:${p.id}:${k}`, JSON.stringify(v)); }catch(e){} });
+      const meta = {id: p.id, name: p.name, created: p.created, updated: p.updated, summary: p.summary};
+      if(local) list[i] = meta; else list.unshift(meta);
+      synced[p.id] = p.updated; any = true; if(p.id === NS) here = true;
+    });
+    if(any) setPlans(list);
+    gstore.set('synced', synced); gstore.set('syncRev', j.rev); syncOk = Date.now();
+    if(here === 'deleted'){ toast('This plan was deleted'); setTimeout(() => { location.hash = ''; }, 900); }
+    else if(here){ toast(WAITING && $('#plannerView').hidden ? 'Opening the plan from your AI' : 'Your AI updated this plan'); setTimeout(() => location.reload(), 900); }
+    else if(any && !$('#homeView').hidden){ renderHome(); toast('My plans updated'); }
+  }catch(e){ syncOk = false; }
+  finally{ syncBusy = false; if(!$('#settingsView').hidden) renderSyncState(); if(syncAgain){ syncAgain = false; syncSoon(); } }
+}
+function startSync(){
+  syncNow();
+  setInterval(() => { if(document.visibilityState === 'visible') syncNow(); }, 12000);
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') syncNow(); });
+}
+function renderSyncState(){
+  $('#syncState').textContent = !SYNC_BASE ? 'Sync is off here.' : syncOk ? `Synced ${ago(syncOk)}.` : syncOk === false ? 'Could not reach the connector. The free server can take up to a minute to wake up; retrying.' : 'Connecting…';
+}
+function renderSync(){
+  $('#codeOut').value = plannerCode(); renderSyncState();
+  $('#codeCopy').onclick = async () => { try{ await navigator.clipboard.writeText(plannerCode()); }catch(e){ $('#codeOut').select(); document.execCommand && document.execCommand('copy'); } toast('Planner code copied'); };
+  $('#codeApply').onclick = () => {
+    const c = fmtCode($('#codeIn').value); if(!/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)){ toast('A planner code looks like ABCD-EFGH-JKLM'); return; }
+    // switch code: this browser's plans are pushed to it and its plans come here
+    gstore.set('syncCode', c); gstore.set('syncRev', 0); gstore.set('synced', {}); $('#codeIn').value = '';
+    renderSync(); syncNow(); toast('Now using planner code ' + c);
+  };
 }
 // A plan sent by an AI assistant through the MCP server arrives as #import=<base64url JSON>.
 function importFromHash(){
@@ -1444,9 +1521,9 @@ applyTheme();
     showView('plannerView');
     const meta = getPlans().find(p => p.id === NS);
     $('#planName').value = meta.name; document.title = `${meta.name} · SU Planner`;
-    $('#planName').onchange = e => { const l = getPlans(); const p = l.find(x => x.id === NS); p.name = e.target.value.trim().slice(0, 60) || p.name; e.target.value = p.name; setPlans(l); document.title = `${p.name} · SU Planner`; };
+    $('#planName').onchange = e => { const l = getPlans(); const p = l.find(x => x.id === NS); p.name = e.target.value.trim().slice(0, 60) || p.name; p.updated = Date.now(); e.target.value = p.name; setPlans(l); syncSoon(); document.title = `${p.name} · SU Planner`; };
     bindControls(); render(); touchPlan();
-  } else if(ROUTE === 'settings'){ showView('settingsView'); renderSettings(); }
+  } else if(ROUTE === 'settings'){ showView('settingsView'); renderSettings(); renderSync(); }
   else { showView('homeView'); renderHome(); }
 }).catch(err => { $('#boards').innerHTML = `<p class="empty">Could not load course data (${esc(err.message)}). Reload the page to try again.</p>`; });
 })();
