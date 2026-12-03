@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: su-planner
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node mcp/server.js
+    healthCheckPath: /
+    autoDeploy: true

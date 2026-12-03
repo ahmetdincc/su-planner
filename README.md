@@ -1,32 +1,25 @@
 # SU Flowchart Planner
 
-## Run it locally
-* Easiest: double-click **SU-Planner.html** (all data is inside the file, works offline; fonts need internet, otherwise system fonts are used).
-* Or run a tiny local server (Python 3): `./run.sh` (macOS/Linux), double-click `run.command` (macOS) or `run.bat` (Windows), then open http://localhost:8000.
-* **Use it from your AI (Claude, ChatGPT, Cursor…):** see [mcp/README.md](mcp/README.md). Claude Desktop setup is one config line; `node mcp/server.js --config` prints it.
-* Your stars, edits and locks are saved in the browser you use, per address (file vs localhost keep separate copies).
+Pastel flowchart planner for Sabancı University undergraduate programs: Computer Science, Electronics and
+Mechatronics Engineering majors, Physics and Mathematics minors, admit terms Fall 2019 to Spring 2027.
+Pick your program and admit term, star the courses you want, and it builds a term-by-term plan that respects
+prerequisites, seasons, credit limits and every degree requirement (double major and minor included).
 
-Pastel flowchart planner for Sabancı University undergraduate programs
-(CS, EE, ME majors; Physics and Mathematics minors), admit terms Fall 2019 – Spring 2027.
+## Use it with your AI
+Click **Connect your AI** at the top of the site, copy the link, and add it once:
+* **Claude:** Settings → Connectors → Add custom connector → paste the link.
+* **ChatGPT:** Settings → Apps & Connectors → Advanced → Developer mode on → Create connector → paste the link (authentication: none).
 
-* `web/index.html` + `web/data.json` – the app (static; serve the folder, e.g. `python3 -m http.server -d web`).
-* `data/sabanci.db` – SQLite database built from the scrape (tables: courses, offerings, prerequisites,
-  degree_terms, categories, category_courses; see `schema.sql`).
-* `build_db.py` – rebuilds `data/sabanci.db` and `web/data.json` from `raw/scrape.json` + `raw/minors.json`.
-* `scraper/scrape_in_browser.js` – refreshes the raw data. Run it in the browser console on any
-  sabanciuniv.edu degree-detail page, then `window.__SU.download()`, move the two JSON files into `raw/`
-  and run `python3 build_db.py`.
+Then just ask, for example *"I'm CS, admitted Fall 2025, I passed MATH 101 and CS 201. Plan the rest with an EE double major."*
+The AI can search courses, explain prerequisites and requirements, and generate or check plans. Every plan
+comes with a link that opens it in the site.
 
-P_TERM codes: `YYYY01` = Fall YYYY-(YYYY+1), `YYYY02` = Spring YYYY-(YYYY+1).
+## Hosting
+`node mcp/server.js` serves the site at `/` and the AI connector at `/mcp` (Node 18+, no dependencies).
+On Render: New → Blueprint → pick this repo (uses `render.yaml`). Any Docker host works too (`Dockerfile`).
 
-Season icons on each course box come from the course's offering history over the last
-three academic years (Fall leaf, Spring flower, Summer sun).
-
-Plan generator: required courses of every selected program + starred courses + their
-prerequisites, scheduled term by term (prerequisites first, only in seasons the course
-was offered recently, under the per-term SU cap), with elective placeholders for the
-remaining Core / Area / Free elective credits. Edits (drag & drop, add/remove) and stars
-are saved in the browser.
-
-Simplifications: "A or B is required" picks one option (preferring one another selected
-program already requires); double-major requirements are shown as the full second major.
+## Data
+Scraped from sabanciuniv.edu degree pages and the course catalog; it can be out of date, so check with your advisor.
+* `web/data.json` – what the site and connector use; `data/sabanci.db` – the same data as SQLite (`schema.sql`).
+* To refresh: run `scraper/scrape_in_browser.js` in the browser console on a sabanciuniv.edu degree-detail page,
+  save the JSON files into `raw/`, then `python3 build_db.py`.

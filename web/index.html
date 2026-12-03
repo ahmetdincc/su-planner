@@ -157,6 +157,17 @@ aside{display:flex;flex-direction:column;gap:14px;min-width:0}
 .offer-grid .on{background:var(--accent-soft);color:var(--fg)}
 .warnings{font-size:.8rem;color:var(--warn);display:flex;flex-direction:column;gap:4px;margin:0;padding-left:16px}
 .empty{color:var(--muted);font-size:.85rem}
+.ai-btn{margin-left:10px;background:var(--accent-soft);border-color:var(--accent);color:var(--fg);font-size:.8rem;padding:4px 12px;vertical-align:middle}
+#aiDlg{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);max-width:min(560px,calc(100vw - 32px));padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.2)}
+#aiDlg::backdrop{background:rgba(20,18,30,.35)}
+#aiDlg h2{margin:0 28px 8px 0;font-size:1.15rem}#aiDlg h3{margin:0 0 4px;font-size:.9rem}
+#aiDlg p{margin:0 0 12px;color:var(--muted);font-size:.88rem;line-height:1.45}
+.ai-x{position:absolute;top:10px;right:12px}.ai-x button{border:0;background:transparent;font-size:1.4rem;line-height:1;color:var(--muted);cursor:pointer}
+.ai-copy{display:flex;gap:8px;margin:0 0 14px}.ai-copy input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:var(--surface-2);color:var(--fg);font-family:var(--f-mono);font-size:.8rem}
+.ai-steps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.ai-steps section{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.ai-steps ol{margin:0;padding-left:18px;font-size:.82rem;line-height:1.5}.ai-steps a{color:var(--accent)}
+#aiDlg .ai-note{margin:0;font-size:.8rem}
+@media (max-width:560px){.ai-steps{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:.85rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:1}
 .loading{padding:40px 0;color:var(--muted)}
@@ -209,8 +220,19 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
   </defs>
 </svg>
 
+<dialog id="aiDlg" aria-labelledby="aiTitle">
+  <form method="dialog" class="ai-x"><button class="icon-btn" aria-label="Close">×</button></form>
+  <h2 id="aiTitle">Use the planner from Claude or ChatGPT</h2>
+  <p>Copy this connector link, add it once in your AI app, then just ask, e.g. <em>“I'm CS, admitted Fall 2025, I passed MATH 101 and CS 201. Plan the rest with an EE double major.”</em></p>
+  <div class="ai-copy"><input id="aiUrl" readonly aria-label="Connector link"><button class="btn primary" id="aiCopy">Copy</button></div>
+  <div class="ai-steps">
+    <section><h3>Claude</h3><ol><li>Open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Settings → Connectors</a></li><li>Add custom connector</li><li>Name it “SU Planner”, paste the link, Add</li></ol></section>
+    <section><h3>ChatGPT</h3><ol><li>Settings → Apps &amp; Connectors → Advanced, turn on Developer mode</li><li>Create connector, paste the link, authentication: none</li><li>In a chat, turn on “SU Planner” from the + menu</li></ol></section>
+  </div>
+  <p class="ai-note">Plans the AI makes come with a link that opens them here.</p>
+</dialog>
 <header class="top wrap">
-  <div class="brand"><h1>SU Flowchart Planner</h1><small id="dataStamp">Sabancı University · undergraduate degree requirements</small></div>
+  <div class="brand"><h1>SU Flowchart Planner</h1><small id="dataStamp">Sabancı University · undergraduate degree requirements</small><button class="btn ai-btn" id="aiBtn" hidden>Connect your AI</button></div>
   <div class="controls">
     <div class="field"><label>View</label>
       <div class="seg" role="group" aria-label="View"><button id="mCols" aria-pressed="true">Semesters</button><button id="mMap" aria-pressed="false">Prerequisite map</button></div></div>
@@ -1050,6 +1072,20 @@ document.addEventListener('drop', ev => { const col = ev.target.closest?.('.col'
 document.addEventListener('dragend', () => { dragCode = null; document.querySelectorAll('.col.drop').forEach(x=>x.classList.remove('drop')); });
 
 function saveUI(){ store.set('ui', S); }
+// "Connect your AI": the MCP connector lives at /mcp on the same host that serves this page.
+// CONNECTOR_URL is used when the page is opened somewhere else (e.g. as a claude.ai artifact).
+const CONNECTOR_URL = '';
+async function setupAI(){
+  let url = CONNECTOR_URL;
+  if(/^https?:$/.test(location.protocol)){
+    try{ const r = await fetch('/mcp', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({jsonrpc:'2.0', id:1, method:'ping'})});
+      if(r.ok && (await r.json()).result) url = location.origin + '/mcp'; }catch(e){}
+  }
+  if(!url) return;
+  const btn = $('#aiBtn'), dlg = $('#aiDlg'); btn.hidden = false; $('#aiUrl').value = url;
+  btn.onclick = () => dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
+  $('#aiCopy').onclick = async () => { try{ await navigator.clipboard.writeText(url); }catch(e){ $('#aiUrl').select(); document.execCommand && document.execCommand('copy'); } toast('Connector link copied'); };
+}
 // A plan sent by an AI assistant through the MCP server arrives as #import=<base64url JSON>.
 function importFromHash(){
   const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)/); if(!m) return;
@@ -1130,7 +1166,7 @@ function bindControls(){
   D = data;
   $('#dataStamp').textContent = `Sabancı University · data scraped ${D.scrapedAt}`;
   importFromHash();
-  bindControls(); render();
+  bindControls(); render(); setupAI();
 }).catch(err => { $('#boards').innerHTML = `<p class="empty">Could not load course data (${esc(err.message)}). Reload the page to try again.</p>`; });
 })();
 </script>

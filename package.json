@@ -1,0 +1,8 @@
+{
+  "name": "su-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sabancı University course flowchart planner with an MCP connector",
+  "scripts": { "start": "node mcp/server.js" },
+  "engines": { "node": ">=18" }
+}

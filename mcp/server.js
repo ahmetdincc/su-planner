@@ -1,13 +1,8 @@
 #!/usr/bin/env node
-// SU Flowchart Planner - MCP server (no dependencies, Node 18+).
-//
-//   node mcp/server.js                 stdio transport (Claude Desktop, Claude Code, Cursor, ...)
-//   node mcp/server.js --http 8787     Streamable HTTP at http://localhost:8787/mcp
-//                                      and the planner website at http://localhost:8787/
-//                                      (ChatGPT / claude.ai need a public HTTPS URL: put a tunnel in front)
-//
-// The planning logic is not duplicated here: the engine part of web/index.html (requirement rules,
-// prerequisite parsing, scheduler) is loaded and run as is, so the AI gets the same answers as the website.
+// SU Flowchart Planner server: the website at / and the AI connector (MCP, Streamable HTTP) at /mcp.
+// Run: node mcp/server.js   (uses $PORT, default 8787; hosting platforms like Render set PORT and the public URL)
+// The planning logic is not duplicated: the engine part of web/index.html is loaded and run as is,
+// so AI assistants get the same answers as the website.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -18,15 +13,8 @@ const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
 const VERSION = '1.0.0';
 const args = process.argv.slice(2);
-const HTTP_PORT = args.includes('--http') ? (+args[args.indexOf('--http') + 1] || 8787) : 0;
-const PUBLIC_URL = (args.includes('--public-url') ? args[args.indexOf('--public-url') + 1] : process.env.SU_PUBLIC_URL || '').replace(/\/$/, '');
-if(args.includes('--config')){
-  const server = path.join(__dirname, 'server.js');
-  console.log('Claude Desktop (Settings > Developer > Edit Config), add inside "mcpServers":\n');
-  console.log(JSON.stringify({'su-planner': {command: 'node', args: [server]}}, null, 2));
-  console.log('\nClaude Code:\n  claude mcp add su-planner -- node "' + server + '"');
-  process.exit(0);
-}
+const HTTP_PORT = +process.env.PORT || (args.includes('--port') ? +args[args.indexOf('--port') + 1] : 8787);
+const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${HTTP_PORT}`).replace(/\/$/, '');
 const log = (...a) => process.stderr.write('[su-planner] ' + a.join(' ') + '\n');
 
 // ---------- load data + engine ----------
@@ -144,7 +132,7 @@ function planLink(S, place, terms){
   const payload = {ui: {progA: S.progA, termA: S.termA, second: S.second, progB: S.progB, maxCr: S.maxCr, summer: S.summer, intl: S.intl, curN: S.curN, gradN: S.gradN, mode: 'cols'},
     done: [...new Set(Object.entries(place).filter(([, i]) => i === -2).map(([c]) => c))], place, nReg: S.gradN || terms.filter(t => t.regular).length};
   const b64 = Buffer.from(JSON.stringify(payload)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const base = PUBLIC_URL ? PUBLIC_URL + '/' : HTTP_PORT ? `http://localhost:${HTTP_PORT}/` : require('url').pathToFileURL(path.join(ROOT, 'SU-Planner.html')).href;
+  const base = PUBLIC_URL + '/';
   return base + '#import=' + b64;
 }
 
@@ -257,7 +245,7 @@ const TOOLS = [
       if(kind === 'program'){ const r = TOOLS.find(t => t.name === 'get_requirements').run(D.minors[key] ? {program: 'BSCS', second_program: key, second_type: 'minor'} : {program: key}); return {id: a.id, title: key, text: JSON.stringify(r, null, 1), url: planLinkBase()}; }
       fail('Unknown id ' + a.id); }}
 ];
-const planLinkBase = () => PUBLIC_URL ? PUBLIC_URL + '/' : HTTP_PORT ? `http://localhost:${HTTP_PORT}/` : 'https://www.sabanciuniv.edu/en/prospective-students/degree-detail';
+const planLinkBase = () => PUBLIC_URL + '/';
 const courseUrl = c => { const [s, n] = c.split(' '); return `https://www.sabanciuniv.edu/en/prospective-students/degree-detail?sabanci_www.p_get_courses?levl_code=UG&subj_code=${s}&crse_numb=${n}&lang=eng`; };
 
 const INSTRUCTIONS = 'Sabancı University course planner (CS, EE, ME majors; Physics and Math minors). Use list_programs first if unsure of codes. ' +
@@ -289,21 +277,8 @@ function handle(msg){
 }
 const handleAny = body => Array.isArray(body) ? body.map(handle).filter(Boolean) : handle(body);
 
-// ---------- transports ----------
-if(!HTTP_PORT){
-  let buf = '';
-  process.stdin.setEncoding('utf8');
-  process.stdin.on('data', chunk => {
-    buf += chunk; let nl;
-    while((nl = buf.indexOf('\n')) >= 0){
-      const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1); if(!line) continue;
-      let msg; try{ msg = JSON.parse(line); }catch(e){ process.stdout.write(JSON.stringify({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}}) + '\n'); continue; }
-      const res = handleAny(msg); if(res && (!Array.isArray(res) || res.length)) process.stdout.write(JSON.stringify(res) + '\n');
-    }
-  });
-  process.stdin.on('end', () => process.exit(0));
-  log('ready on stdio');
-} else {
+// ---------- HTTP server: website + /mcp ----------
+{
   const MIME = {'.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml'};
   const cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, mcp-session-id, mcp-protocol-version, authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'mcp-session-id'};
   http.createServer((req, res) => {
@@ -327,5 +302,5 @@ if(!HTTP_PORT){
     const file = path.join(WEB, path.normalize(p).replace(/^([\\/])+/, ''));
     if(!file.startsWith(WEB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()){ res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, {'Content-Type': MIME[path.extname(file)] || 'application/octet-stream'}); fs.createReadStream(file).pipe(res);
-  }).listen(HTTP_PORT, () => log(`MCP endpoint http://localhost:${HTTP_PORT}/mcp  ·  planner http://localhost:${HTTP_PORT}/`));
+  }).listen(HTTP_PORT, '0.0.0.0', () => log(`MCP endpoint http://localhost:${HTTP_PORT}/mcp  ·  planner http://localhost:${HTTP_PORT}/`));
 }
