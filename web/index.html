@@ -48,7 +48,7 @@ select,input[type=number],input[type=search]{background:var(--surface-2);border:
 input[type=number]{width:72px}
 .btn{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent,var(--surface));font-weight:600}
 .btn:focus-visible,select:focus-visible,input:focus-visible,.course:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface-2)}
 .seg button{border:0;background:transparent;padding:7px 12px;cursor:pointer}
@@ -78,7 +78,23 @@ body{display:flex;min-height:100%;margin:0}
 .back{color:var(--muted);text-decoration:none;font-size:.85rem;white-space:nowrap}.back:hover{color:var(--fg)}
 .plan-name{font-family:var(--f-display);font-size:1.3rem;font-weight:700;border:1px solid transparent;background:transparent;border-radius:8px;padding:2px 6px;min-width:0;flex:1;max-width:520px;color:var(--fg)}
 .plan-name:hover,.plan-name:focus{border-color:var(--line);background:var(--surface-2);outline:none}
-.settings-card{max-width:560px}
+.settings-card{max-width:640px;display:flex;flex-direction:column;gap:18px}
+.settings-card h2{margin:0;font-size:1.1rem}
+.set-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.set-row.stack{flex-direction:column;align-items:stretch;gap:8px}
+.set-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.settings-card .note{margin:0;color:var(--muted);font-size:.84rem}.settings-card .note a{color:var(--accent)}
+.settings-card .ai-copy{margin:0}
+.pal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:640px){.pal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pal{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);padding:8px;cursor:pointer;text-align:left;color:var(--fg);font:inherit;display:flex;flex-direction:column;gap:6px}
+.pal:hover{border-color:var(--muted)}.pal[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.pal .sw{display:flex;height:28px;border-radius:7px;overflow:hidden}.pal .sw i{flex:1}
+.pal small{font-size:.78rem;font-weight:600}
+.pal-edit{display:flex;gap:10px;flex-wrap:wrap}
+.pal-edit label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.72rem;color:var(--muted)}
+.pal-edit input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:2px;cursor:pointer}
+.pal-preview{display:flex;gap:8px;flex-wrap:wrap}
+.pal-preview .course{width:150px;cursor:default}
 @media (max-width:860px){
   body{flex-direction:column}
   .side{position:sticky;z-index:30;height:auto;width:auto;flex:none;flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 6px;border-right:0;border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px))}
@@ -280,7 +296,21 @@ svg.map text.group{fill:var(--muted);font-family:var(--f-display);font-size:14px
 </section>
 <section class="page wrap" id="settingsView" hidden>
   <h1 class="page-title">Settings</h1>
-  <div class="panel settings-card"><p class="empty">Nothing to set here yet. More options are coming.</p></div>
+  <div class="panel settings-card">
+    <h2>Theme</h2>
+    <div class="set-row"><span class="set-label">Mode</span>
+      <div class="seg" role="group" aria-label="Color mode"><button data-mode="system">System</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button></div></div>
+    <div class="set-row stack"><span class="set-label">Palette</span>
+      <div class="pal-grid" id="palGrid"></div></div>
+    <div class="set-row stack"><span class="set-label">From Coolors</span>
+      <p class="note">Pick any palette on <a href="https://coolors.co/palettes/trending" target="_blank" rel="noopener">coolors.co</a>, copy its link (or the hex codes) and paste it here.</p>
+      <div class="ai-copy"><input id="coolorsIn" placeholder="https://coolors.co/palette/264653-2a9d8f-e9c46a-f4a261-e76f51" aria-label="Coolors palette link"><button class="btn primary" id="coolorsApply">Apply</button></div></div>
+    <div class="set-row stack"><span class="set-label">Fine-tune</span>
+      <div class="pal-edit" id="palEdit"></div></div>
+    <div class="set-row stack"><span class="set-label">Preview</span>
+      <div class="pal-preview" id="palPreview"></div></div>
+    <button class="btn" id="themeReset">Back to the default pastel theme</button>
+  </div>
 </section>
 <div id="plannerView" hidden>
 <header class="top wrap">
@@ -1199,6 +1229,80 @@ function renderHome(){
   };
   $('#planGrid').onkeydown = ev => { const o = ev.target.closest('[data-open]'); if(o && ev.target === o && (ev.key === 'Enter' || ev.key === ' ')){ ev.preventDefault(); location.hash = 'p=' + o.dataset.open; } };
 }
+// ---------- theme (global, all plans) ----------
+// A palette is 5 colours (Coolors style) mapped to Required, University, Core, Area and Free courses.
+// Boxes get a pastel tint of each colour with a dark ink of the same hue; the most saturated colour becomes the accent.
+const PALETTES = [
+  {name:'Pastel (default)', colors:null, show:['cfe8ff','ffe3cc','d7f2df','f6dcf0','fff3c2']},
+  {name:'Sorbet', colors:['a0c4ff','ffd6a5','caffbf','ffc6ff','fdffb6']},
+  {name:'Lavender', colors:['bde0fe','ffc8dd','a2d2ff','cdb4db','ffafcc']},
+  {name:'Desert sunset', colors:['264653','f4a261','2a9d8f','e76f51','e9c46a']},
+  {name:'Ocean breeze', colors:['219ebc','ffb703','023047','fb8500','8ecae6']},
+  {name:'Forest', colors:['3a5a40','dda15e','588157','bc6c25','a3b18a']},
+  {name:'Berry', colors:['003049','f77f00','669bbc','d62828','fcbf49']},
+  {name:'Mono plum', colors:['6d597a','e56b6f','355070','b56576','eaac8b']}
+];
+const SLOT_NAMES = ['Required', 'University', 'Core', 'Area', 'Free'];
+const SLOT_VARS = ['req', 'uc', 'core', 'area', 'free'];
+const hex2rgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgb2hex = c => c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const sat = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx ? (mx - mn) / mx : 0; };
+// push colour c towards target until it reaches the contrast ratio against bg
+const toContrast = (c, target, bg, ratio) => { for(let t = 0; t <= 1.0001; t += .05){ const m = mix(c, target, t); if(contrast(m, bg) >= ratio) return m; } return target; };
+function parseCoolors(text){
+  const m = String(text || '').match(/[0-9a-f]{6}/gi);
+  return m && m.length >= 2 ? m.slice(0, 10).map(x => x.toLowerCase()) : null;
+}
+const themeState = () => gstore.get('theme', {mode:'system', colors:null, name:'Pastel (default)'});
+function isDark(t){ return t.mode === 'dark' || (t.mode === 'system' && typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches); }
+function applyTheme(){
+  const t = themeState(); const root = document.documentElement;
+  if(t.mode === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t.mode);
+  // palette colours go on the root element's inline style so they win over the light/dark stylesheet rules
+  (applyTheme.keys || []).forEach(k => root.style.removeProperty(k)); applyTheme.keys = [];
+  if(!t.colors || !t.colors.length) return;
+  const cols = SLOT_VARS.map((_, i) => hex2rgb(t.colors[i % t.colors.length]));
+  const dark = isDark(t);
+  const W = [255,255,255], K = [20,18,30], BG = dark ? [27,26,36] : [255,255,255];
+  const vars = {};
+  cols.forEach((c, i) => {
+    const bg = dark ? mix(c, BG, .72) : mix(c, W, .7);
+    const ink = dark ? toContrast(mix(c, W, .55), W, bg, 6) : toContrast(mix(c, K, .45), K, bg, 6);
+    vars[`--c-${SLOT_VARS[i]}`] = '#' + rgb2hex(bg); vars[`--c-${SLOT_VARS[i]}-ink`] = '#' + rgb2hex(ink);
+  });
+  const facBase = mix(cols[0], cols[3], .5);
+  vars['--c-fac'] = '#' + rgb2hex(dark ? mix(facBase, BG, .72) : mix(facBase, W, .72));
+  vars['--c-fac-ink'] = '#' + rgb2hex(dark ? toContrast(mix(facBase, W, .55), W, mix(facBase, BG, .72), 6) : toContrast(mix(facBase, K, .45), K, mix(facBase, W, .72), 6));
+  const acc0 = [...cols].sort((a, b) => sat(b) - sat(a))[0];
+  const surf = dark ? [37,35,49] : W;
+  const acc = dark ? toContrast(acc0, W, surf, 4.5) : toContrast(acc0, K, surf, 4.5);
+  vars['--accent'] = '#' + rgb2hex(acc);
+  vars['--accent-soft'] = '#' + rgb2hex(mix(acc, dark ? BG : W, dark ? .7 : .84));
+  if(!dark){ vars['--bg'] = '#' + rgb2hex(mix(acc0, W, .95)); vars['--surface-2'] = '#' + rgb2hex(mix(acc0, W, .91)); vars['--line'] = '#' + rgb2hex(mix(acc0, [221,216,234], .85)); }
+  else { vars['--bg'] = '#' + rgb2hex(mix(acc0, [27,26,36], .93)); vars['--surface-2'] = '#' + rgb2hex(mix(acc0, [45,43,59], .9)); }
+  // the button text sits on the accent: use whichever of white / dark ink reads better
+  vars['--on-accent'] = contrast(acc, W) >= contrast(acc, K) ? '#ffffff' : '#14121e';
+  Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v)); applyTheme.keys = Object.keys(vars);
+}
+function saveTheme(patch){ gstore.set('theme', {...themeState(), ...patch}); applyTheme(); renderSettings(); }
+function renderSettings(){
+  const t = themeState();
+  document.querySelectorAll('[data-mode]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.mode === t.mode); b.onclick = () => saveTheme({mode: b.dataset.mode}); });
+  $('#palGrid').innerHTML = PALETTES.map((p, i) => `<button class="pal" data-pal="${i}" aria-pressed="${t.name === p.name}"><span class="sw">${(p.colors || p.show).map(c => `<i style="background:#${c}"></i>`).join('')}</span><small>${esc(p.name)}</small></button>`).join('') +
+    (t.colors && !PALETTES.some(p => p.name === t.name) ? `<button class="pal" aria-pressed="true"><span class="sw">${t.colors.map(c => `<i style="background:#${c}"></i>`).join('')}</span><small>${esc(t.name || 'Custom')}</small></button>` : '');
+  $('#palGrid').onclick = ev => { const b = ev.target.closest('[data-pal]'); if(!b) return; const p = PALETTES[+b.dataset.pal]; saveTheme({colors: p.colors, name: p.name}); };
+  const cur = t.colors || PALETTES[0].show;
+  $('#palEdit').innerHTML = SLOT_NAMES.map((n, i) => `<label><input type="color" data-slot="${i}" value="#${cur[i % cur.length]}">${n}</label>`).join('');
+  $('#palEdit').oninput = ev => { const i = +ev.target.dataset.slot; if(isNaN(i)) return; const c = SLOT_VARS.map((_, j) => cur[j % cur.length]); c[i] = ev.target.value.slice(1); gstore.set('theme', {...themeState(), colors: c, name: 'Custom'}); applyTheme(); };
+  $('#palEdit').onchange = () => renderSettings();
+  $('#palPreview').innerHTML = ['req','uc','core','area','free','fac'].map((k, i) => `<div class="course cat-${k}"><div class="code">${['CS 204','MATH 101','CS 412','ECON 495','PSY 201','MATH 201'][i]}</div><div class="nm">${['Required','University','Core elective','Area elective','Free elective','Faculty course'][i]}</div></div>`).join('');
+  $('#coolorsApply').onclick = () => { const c = parseCoolors($('#coolorsIn').value); if(!c){ toast('No colours found. Paste a coolors.co palette link or hex codes.'); return; } saveTheme({colors: c, name: 'From Coolors'}); $('#coolorsIn').value = ''; toast('Palette applied'); };
+  $('#themeReset').onclick = () => saveTheme({colors: null, name: 'Pastel (default)', mode: 'system'});
+}
+if(typeof matchMedia !== 'undefined') matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 function showView(v){
   ['homeView', 'settingsView', 'plannerView'].forEach(id => { $('#' + id).hidden = id !== v; });
   $('#navPlans').setAttribute('aria-current', v === 'settingsView' ? 'false' : 'page');
@@ -1313,6 +1417,7 @@ function bindControls(){
     `<span>${icon('i-fall')}Fall</span><span>${icon('i-spring')}Spring</span><span>${icon('i-summer')}Summer</span><span class="note">Icons show seasons offered since ${D.recentFrom+2000}-${D.recentFrom+2001}. Dashed red border: prerequisite or season problem.</span>`;
 }
 
+applyTheme();
 (window.__SU_DATA ? Promise.resolve(window.__SU_DATA) : fetch('data.json').then(r => r.json())).then(data => {
   D = data;
   $('#dataStamp').textContent = `Sabancı University · data scraped ${D.scrapedAt}`;
@@ -1327,7 +1432,7 @@ function bindControls(){
     $('#planName').value = meta.name; document.title = `${meta.name} · SU Planner`;
     $('#planName').onchange = e => { const l = getPlans(); const p = l.find(x => x.id === NS); p.name = e.target.value.trim().slice(0, 60) || p.name; e.target.value = p.name; setPlans(l); document.title = `${p.name} · SU Planner`; };
     bindControls(); render(); touchPlan();
-  } else if(ROUTE === 'settings'){ showView('settingsView'); }
+  } else if(ROUTE === 'settings'){ showView('settingsView'); renderSettings(); }
   else { showView('homeView'); renderHome(); }
 }).catch(err => { $('#boards').innerHTML = `<p class="empty">Could not load course data (${esc(err.message)}). Reload the page to try again.</p>`; });
 })();
