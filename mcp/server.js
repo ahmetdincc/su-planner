@@ -180,6 +180,14 @@ async function putBox(code, box){
   if(KV){ try{ await fetch(`${KV.url}/set/${encodeURIComponent('su:' + code)}?EX=31536000`, {method: 'POST', headers: {Authorization: 'Bearer ' + KV.token}, body: json}); }catch(e){ log('kv set failed:', e.message); } }
   else saveFile();
 }
+// drop junk a browser bug once saved (null in the completed list or as a course key)
+const okCode = c => typeof c === 'string' && c && c !== 'null' && c !== 'undefined';
+function cleanData(d){
+  if(!d || typeof d !== 'object' || Array.isArray(d)) return {};
+  ['done', 'fav'].forEach(k => { if(Array.isArray(d[k])) d[k] = d[k].filter(okCode); });
+  Object.keys(d).forEach(k => { const v = d[k]; if(/^plan:/.test(k) && v && v.place && typeof v.place === 'object') Object.keys(v.place).forEach(c => { if(!okCode(c)) delete v.place[c]; }); });
+  return d;
+}
 // Browser sync: push changed plans (newer `updated` wins), get back everything changed since `since`.
 async function syncRequest(body){
   const code = normPlannerCode(body && body.code); if(!code) fail('bad planner code');
@@ -188,7 +196,7 @@ async function syncRequest(body){
     if(!p || !/^[\w-]{1,40}$/.test(p.id) || !(+p.updated)) return;
     const cur = box.plans[p.id]; if(cur && cur.updated >= +p.updated) return;
     box.plans[p.id] = {id: p.id, name: String(p.name || 'Plan').slice(0, 60), created: +p.created || Date.now(), updated: +p.updated, summary: String(p.summary || '').slice(0, 200),
-      deleted: !!p.deleted || undefined, data: p.deleted ? undefined : (p.data && typeof p.data === 'object' ? p.data : {}), rev: ++box.rev};
+      deleted: !!p.deleted || undefined, data: p.deleted ? undefined : cleanData(p.data), rev: ++box.rev};
     changed = true;
   });
   if(Object.keys(box.plans).length > MAX_PLANS * 2) fail('too many plans');
@@ -210,7 +218,7 @@ function argsFromUI(ui, done){
 }
 // a saved plan record -> engine state, models, terms and placement
 function openRecord(rec){
-  const d = rec.data || {}; const ui = {...UI_DEFAULTS, ...(d.ui || {})};
+  const d = cleanData(rec.data || {}); const ui = {...UI_DEFAULTS, ...(d.ui || {})};
   if(!ui.progA || !ui.termA) fail(`Plan "${rec.name}" has no program or admit term yet. Set them with update_plan (program, admit_term).`);
   E.setState(ui); E.setDone(d.done || []); E.setFav(d.fav || []);
   const models = E.currentModels(); E.setModels(models);
