@@ -699,7 +699,7 @@ function buildPlan(models, terms, maxCr, fixed = {}){
     now.forEach(c => done.add(c));
     if(!left.size && ![...lockedIdx].some(i => i > t.idx)) break;
   }
-  Object.entries(fixed).forEach(([c,i]) => { if(place[c] == null) place[c] = i; });
+  Object.entries(fixed).forEach(([c,i]) => { if(place[c] == null || place[c] === -2) place[c] = i; });
   // Repair: the greedy pass leaves odd gaps (a 16 SU term cannot take another 3 SU course under an 18 SU limit).
   // For every course still left, try a term with room; otherwise move one course out of a term to another term
   // that has room for it, so the left course fits. Both moves keep prerequisites, seasons and dependents valid.
@@ -802,7 +802,7 @@ function ensurePlan(force){
   else {
     const prev = force && PLAN && PLAN.key === k ? PLAN : null;
     const locked = prev ? (prev.locked || []) : [];
-    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i) || (i >= 0 && i < planStart())) fixed[c] = i; });   // terms before the plan start are history, like locked ones
+    const fixed = {}; if(prev) Object.entries(prev.place).forEach(([c,i]) => { if(locked.includes(i) || (i >= 0 && i < planStart()) || (DONE.has(c) && i >= 0)) fixed[c] = i; });   // terms before the plan start are history, like locked ones
     const usable = termsFor(nReg).filter(t => t.idx < termsFor(nReg).length);
     PLAN = {place: balancedPlan(models, usable, fixed), summer: S.summer, nReg, locked, key: k};
     store.set('plan:'+k, PLAN);
@@ -1278,22 +1278,29 @@ function renderDetail(models, terms){
 // (or, with onlyIdx, of one finished term to edit). Ticked = passed; unticked courses go back into the plan after the current term.
 function moveFwd(c, i, ci, terms){ const open = terms.filter(t => t.idx > ci && t.regular && !isLocked(t.idx)); PLAN.place[c] = open.length ? open[(moveFwd.k = (moveFwd.k || 0) + 1) % open.length].idx : -1; }
 function movePastSlots(ci, terms){ Object.entries(PLAN.place).forEach(([c,i]) => { if(c.startsWith('#') && i >= 0 && i < ci) moveFwd(c, i, ci, terms); }); }
-function openPast(onlyIdx){
+// adv: {from, prevCurN} when Current term just moved forward: only the terms that just finished, nothing ticked,
+// and cancelling puts Current term back.
+function openPast(onlyIdx, adv){
   const ci = curIdx(); const {terms} = ensurePlan(false); const edit = onlyIdx != null;
-  const pick = t => edit ? t.idx === onlyIdx : t.idx < ci && !isLocked(t.idx);
+  const pick = t => edit ? t.idx === onlyIdx : adv ? t.idx >= adv.from && t.idx < ci : t.idx < ci && !isLocked(t.idx);
   const past = terms.filter(pick).map(t => ({t, cs: Object.entries(PLAN.place).filter(([c,i]) => i === t.idx && !c.startsWith('#')).map(([c]) => c).sort()})).filter(x => x.cs.length);
   const slots = Object.entries(PLAN.place).filter(([c,i]) => c.startsWith('#') && i >= 0 && i < ci).length;
   if(!past.length){
+    if(adv && !slots) return;
     if(slots){ movePastSlots(ci, terms); savePlan(); render(); toast('Elective slots in earlier terms moved to upcoming terms'); }
     else toast(edit ? 'No courses in this term' : 'Earlier terms are already confirmed. Use Edit on a finished term to change it.');
     return;
   }
   $('#pastTitle').textContent = edit ? `What did you pass in ${terms[onlyIdx].label}?` : 'Which of these did you pass?';
   $('#pastIntro').textContent = `Current term: ${terms[ci] ? terms[ci].label : '?'}. Untick anything you did not pass; it goes back into the plan after the current term.`;
-  $('#pastList').innerHTML = past.map(x => `<section><h3>${esc(x.t.label)}</h3>${x.cs.map(c => `<label><input type="checkbox" data-past="${esc(c)}" ${!edit || DONE.has(c) ? 'checked' : ''}><b>${esc(c)}</b><span>${esc((D.courses[c]||{}).n || '')}</span></label>`).join('')}</section>`).join('');
+  $('#pastList').innerHTML = past.map(x => `<section><h3>${esc(x.t.label)}</h3>${x.cs.map(c => `<label><input type="checkbox" data-past="${esc(c)}" ${(edit || adv) ? (DONE.has(c) ? 'checked' : '') : 'checked'}><b>${esc(c)}</b><span>${esc((D.courses[c]||{}).n || '')}</span></label>`).join('')}</section>`).join('');
   $('#pastSlots').textContent = slots ? `${slots} elective slot${slots>1?'s':''} placed in earlier terms will move to upcoming terms. Add the electives you actually took with Add on their term.` : '';
   const dlg = $('#pastDlg'); let ok = false;
-  dlg.onclose = () => { if(!ok && slots){ movePastSlots(ci, terms); savePlan(); render(); } };   // a finished term keeps no slots, even on cancel
+  dlg.onclose = () => {
+    if(ok) return;
+    if(adv){ S.curN = adv.prevCurN; saveUI(); render(); $('#curN').value = curN(); toast('Current term not changed'); return; }
+    if(slots){ movePastSlots(ci, terms); savePlan(); render(); }   // a finished term keeps no slots, even on cancel
+  };
   dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
   $('#pastCancel').onclick = () => dlg.close();
   $('#pastOk').onclick = () => {
@@ -1666,9 +1673,20 @@ function bindControls(){
   const fillCur = () => { const ts = termSeq(S.termA, 14, false); $('#curN').innerHTML = ts.map((t,i) => `<option value="${i}">${esc(t.label)} · term ${i+1}</option>`).join(''); $('#curN').value = curN(); };
   fillCur();
   $('#termA').addEventListener('change', () => { S.curN = null; fillCur(); });
-  $('#curN').onchange = e => { const old = curIdx(); S.curN = +e.target.value; saveUI(); render();
+  $('#curN').onchange = e => {
+    const old = curIdx(), prevCurN = S.curN; S.curN = +e.target.value; const ni = curIdx();
+    if(ni < old){
+      // moving back: terms from the new current one on are not finished, so their courses are not completed any more
+      const undo = [...DONE].filter(c => PLAN.place[c] >= ni);
+      undo.forEach(c => DONE.delete(c));
+      PLAN.locked = (PLAN.locked || []).filter(i => i < ni);
+      store.set('done', [...DONE]); savePlan();
+      if(undo.length) toast(`${undo.length} course${undo.length>1?'s are':' is'} no longer completed (their terms are not finished yet)`);
+    }
+    saveUI(); render();
     // once earlier terms were confirmed, moving the current term forward asks which of the newly finished courses were passed
-    if(S.fromCur && curIdx() > old) $('#pastDone').click(); };
+    if(S.fromCur && ni > old) openPast(null, {from: old, prevCurN});
+  };
   $('#pastDone').onclick = () => openPast();
   $('#gradN').onchange = e => { S.gradN = +e.target.value; saveUI(); ensurePlan(true); render(); };
   $('#termA').addEventListener('change', fillGrad); $('#secondType').addEventListener('change', fillGrad);
